@@ -1,0 +1,45 @@
+name: Build FPK
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  fpk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - name: 安装 fnpack
+        run: |
+          curl -fsSL -o "$HOME/.local/bin/fnpack" \
+            https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-amd64 || {
+              mkdir -p "$HOME/.local/bin"
+              curl -fsSL -o "$HOME/.local/bin/fnpack" \
+                https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-amd64
+            }
+          chmod +x "$HOME/.local/bin/fnpack"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: 构建三个架构的 fpk
+        run: bash scripts/build-fpk.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fpk
+          path: dist/*.fpk
+          retention-days: 30
+
+      - name: 上传到 Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.fpk

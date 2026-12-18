@@ -1,0 +1,15 @@
+services:
+  scmax-relay:
+    build: .
+    container_name: scmax-relay
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    environment:
+      # 必填：Server酱 Max 的 scx- Key（也可用 SC_UID 省略 URL 时自动拼域名）
+      SC_KEY: ""
+      SC_UID: ""
+      # 可选：URL 路径口令；改这里要同步改飞牛里的 Webhook 地址
+      RELAY_TOKEN: "change-me"
+      # 可选：消息标签，竖线分隔
+      SC_TAGS: "飞牛|预警"

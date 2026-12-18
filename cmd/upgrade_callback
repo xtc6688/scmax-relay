@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# 升级：保留已有 config.json（Key、口令、标签），只在缺失时补默认配置
+set -u
+
+CMD_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+mkdir -p "${TRIM_PKGVAR}" 2>/dev/null || true
+
+if [ ! -f "${TRIM_PKGVAR}/config.json" ]; then
+    cp -f "${CMD_DIR}/default-config.json" "${TRIM_PKGVAR}/config.json" || exit 1
+    chmod 600 "${TRIM_PKGVAR}/config.json" 2>/dev/null || true
+fi
+
+exit 0

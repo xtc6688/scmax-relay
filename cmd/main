@@ -1,0 +1,142 @@
+#!/bin/bash
+
+set -u
+
+LOG_FILE="${TRIM_PKGVAR}/info.log"
+PID_FILE="${TRIM_PKGVAR}/app.pid"
+CONFIG_FILE="${TRIM_PKGVAR}/config.json"
+CMD_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+log_msg() {
+    echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "${LOG_FILE}"
+}
+
+ensure_config() {
+    mkdir -p "${TRIM_PKGVAR}" 2>/dev/null || true
+    if [ ! -f "${CONFIG_FILE}" ]; then
+        cp -f "${CMD_DIR}/default-config.json" "${CONFIG_FILE}" 2>/dev/null || return 1
+        chmod 600 "${CONFIG_FILE}" 2>/dev/null || true
+    fi
+    return 0
+}
+
+detect_arch() {
+    case "$(uname -m 2>/dev/null)" in
+        x86_64|amd64) echo "amd64" ;;
+        aarch64|arm64) echo "arm64" ;;
+        *) echo "" ;;
+    esac
+}
+
+prepare_binary() {
+    local arch bin_src bin_run
+    arch="$(detect_arch)"
+    if [ -z "${arch}" ]; then
+        log_msg "不支持的 CPU 架构: $(uname -m 2>/dev/null)"
+        return 1
+    fi
+    bin_src="${CMD_DIR}/bin/relay-linux-${arch}"
+    if [ ! -f "${bin_src}" ]; then
+        log_msg "缺少二进制文件: ${bin_src}"
+        return 1
+    fi
+    bin_run="${TRIM_PKGVAR}/relay-linux-${arch}"
+    if ! cp -f "${bin_src}" "${bin_run}" 2>/dev/null; then
+        log_msg "复制二进制失败: ${bin_run}"
+        return 1
+    fi
+    chmod 755 "${bin_run}" 2>/dev/null || true
+    printf '%s' "${bin_run}"
+}
+
+check_process() {
+    local pid=$1
+    case "${pid}" in ""|*[!0-9]*|0|1) return 1 ;; esac
+    kill -0 "${pid}" 2>/dev/null
+}
+
+status() {
+    if [ -f "${PID_FILE}" ]; then
+        local pid
+        pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
+        if check_process "${pid}"; then
+            return 0
+        fi
+        rm -f "${PID_FILE}"
+    fi
+    return 1
+}
+
+start_process() {
+    if status; then
+        return 0
+    fi
+    if ! ensure_config; then
+        log_msg "无法创建配置文件: ${CONFIG_FILE}"
+        return 1
+    fi
+    log_msg "Starting ScmaxRelay ..."
+    local bin
+    bin="$(prepare_binary)" || return 1
+    (
+        export SCMAX_CONFIG="${CONFIG_FILE}"
+        export SCMAX_GATEWAY_PREFIX="/app/ScmaxRelay"
+        if [ -n "${TRIM_APPDEST:-}" ]; then
+            export SCMAX_UI_SOCKET="${TRIM_APPDEST}/app.sock"
+        fi
+        exec "${bin}"
+    ) >> "${LOG_FILE}" 2>&1 &
+    printf '%s' "$!" > "${PID_FILE}"
+    sleep 1
+    if status; then
+        log_msg "Started ScmaxRelay pid=$(cat "${PID_FILE}")"
+        return 0
+    fi
+    log_msg "Start failed, see ${LOG_FILE}"
+    return 1
+}
+
+stop_process() {
+    log_msg "Stopping ScmaxRelay ..."
+    if ! status; then
+        rm -f "${PID_FILE}"
+        return 0
+    fi
+    local pid
+    pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
+    kill -TERM "${pid}" 2>/dev/null || true
+    local count=0
+    while check_process "${pid}" && [ "${count}" -lt 10 ]; do
+        sleep 1
+        count=$((count + 1))
+    done
+    if check_process "${pid}"; then
+        kill -KILL "${pid}" 2>/dev/null || true
+    fi
+    rm -f "${PID_FILE}"
+    if [ -n "${TRIM_APPDEST:-}" ]; then
+        rm -f "${TRIM_APPDEST}/app.sock" 2>/dev/null || true
+    fi
+    return 0
+}
+
+case "$1" in
+    start)
+        start_process
+        exit $?
+        ;;
+    stop)
+        stop_process
+        exit $?
+        ;;
+    status)
+        if status; then
+            exit 0
+        else
+            exit 3
+        fi
+        ;;
+    *)
+        exit 1
+        ;;
+esac

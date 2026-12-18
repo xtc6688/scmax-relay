@@ -1,0 +1,22 @@
+# 构建产物（含编译进二进制的默认配置，不入库）
+dist/
+cmd/bin/
+*.fpk
+*.fpk.sha256
+
+# 本地工具与缓存
+_tools/
+node_modules/
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
+
+# 本地配置（含真实 Key）
+config.local.json
+*.local.json
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
