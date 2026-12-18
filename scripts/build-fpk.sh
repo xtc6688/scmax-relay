@@ -63,9 +63,14 @@ trap 'rm -rf "${BUILD_TMP}"' EXIT
 build_variant() {
   local variant="$1" plat="$2"
   local stage="${BUILD_TMP}/${variant}"
-  mkdir -p "${stage}/out"
-  cp -R . "${stage}/src"
-  rm -rf "${stage}/src/dist" "${stage}/src/_tools"
+  mkdir -p "${stage}/src" "${stage}/out"
+  # 只用版本库里的文件做暂存，避免把 .git / dist / _tools 打进包里
+  if git -C "${ROOT}" rev-parse --git-dir >/dev/null 2>&1; then
+    git -C "${ROOT}" archive HEAD | tar -x -C "${stage}/src"
+  else
+    cp -R "${ROOT}/." "${stage}/src"
+    rm -rf "${stage}/src/dist" "${stage}/src/_tools" "${stage}/src/.git"
+  fi
   sed -i.tmp "s/^platform[[:space:]]*=[[:space:]]*.*/platform     = ${plat}/" "${stage}/src/manifest"
   rm -f "${stage}/src/manifest.tmp"
   case "${variant}" in

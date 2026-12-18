@@ -49,9 +49,13 @@ $Tmp = Join-Path ([IO.Path]::GetTempPath()) ("scmax-fpk-" + [guid]::NewGuid().To
 function Build-Variant($variant, $plat) {
     $stage = Join-Path $Tmp $variant
     New-Item -ItemType Directory -Force -Path "$stage\out" | Out-Null
-    Copy-Item -Path "$Root\*" -Destination "$stage\src" -Recurse -Force
-    Remove-Item "$stage\src\dist" -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item "$stage\src\_tools" -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path "$stage\src" | Out-Null
+    # 只用版本库里的文件做暂存，避免把 .git / dist / _tools 打进包里
+    & git -C $Root archive HEAD | tar -x -C "$stage\src"
+    if ($LASTEXITCODE -ne 0) {
+        Copy-Item -Path "$Root\*" -Destination "$stage\src" -Recurse -Force
+        Remove-Item "$stage\src\dist", "$stage\src\_tools", "$stage\src\.git" -Recurse -Force -ErrorAction SilentlyContinue
+    }
     $mf = "$stage\src\manifest"
     $txt = [IO.File]::ReadAllText($mf)
     $txt = [regex]::Replace($txt, '(?m)^platform\s*=\s*\S+\s*$', "platform     = $plat")
