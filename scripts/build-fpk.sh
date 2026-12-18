@@ -71,6 +71,9 @@ build_variant() {
     cp -R "${ROOT}/." "${stage}/src"
     rm -rf "${stage}/src/dist" "${stage}/src/_tools" "${stage}/src/.git"
   fi
+  # cmd/bin 下的二进制是构建产物（已被 .gitignore 忽略），单独补进暂存区
+  mkdir -p "${stage}/src/cmd/bin"
+  cp "${ROOT}"/cmd/bin/relay-linux-* "${stage}/src/cmd/bin/"
   sed -i.tmp "s/^platform[[:space:]]*=[[:space:]]*.*/platform     = ${plat}/" "${stage}/src/manifest"
   rm -f "${stage}/src/manifest.tmp"
   case "${variant}" in

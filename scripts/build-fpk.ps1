@@ -1,4 +1,4 @@
-# 构建 ScmaxRelay 的 fnOS FPK 包（Windows）。
+﻿# 构建 ScmaxRelay 的 fnOS FPK 包（Windows）。
 # 需要 Go >= 1.23；fnpack 缺失时自动下载官方版本。
 $ErrorActionPreference = 'Stop'
 
@@ -51,17 +51,25 @@ function Build-Variant($variant, $plat) {
     New-Item -ItemType Directory -Force -Path "$stage\out" | Out-Null
     New-Item -ItemType Directory -Force -Path "$stage\src" | Out-Null
     # 只用版本库里的文件做暂存，避免把 .git / dist / _tools 打进包里
-    & git -C $Root archive HEAD | tar -x -C "$stage\src"
-    if ($LASTEXITCODE -ne 0) {
+    # 注意：PowerShell 管道会把字节流转成字符串，所以先落盘再解包。
+    $archive = Join-Path $stage "src.tar"
+    & git -C $Root archive --format=tar -o $archive HEAD
+    if ($LASTEXITCODE -eq 0 -and (Test-Path $archive)) {
+        tar -xf $archive -C "$stage\src"
+    } else {
         Copy-Item -Path "$Root\*" -Destination "$stage\src" -Recurse -Force
         Remove-Item "$stage\src\dist", "$stage\src\_tools", "$stage\src\.git" -Recurse -Force -ErrorAction SilentlyContinue
     }
+    Remove-Item $archive -Force -ErrorAction SilentlyContinue
+    # cmd/bin 下的二进制是构建产物（已被 .gitignore 忽略），单独补进暂存区
+    New-Item -ItemType Directory -Force -Path "$stage\src\cmd\bin" | Out-Null
+    Copy-Item "$Root\cmd\bin\relay-linux-*" "$stage\src\cmd\bin\" -Force
     $mf = "$stage\src\manifest"
     $txt = [IO.File]::ReadAllText($mf)
     $txt = [regex]::Replace($txt, '(?m)^platform\s*=\s*\S+\s*$', "platform     = $plat")
     [IO.File]::WriteAllText($mf, $txt, (New-Object Text.UTF8Encoding($false)))
-    if ($variant -eq 'x86') { Remove-Item "$stage\src\cmd\bin\relay-linux-arm64" -Force }
-    if ($variant -eq 'arm') { Remove-Item "$stage\src\cmd\bin\relay-linux-amd64" -Force }
+    if ($variant -eq 'x86') { Remove-Item "$stage\src\cmd\bin\relay-linux-arm64" -Force -ErrorAction SilentlyContinue }
+    if ($variant -eq 'arm') { Remove-Item "$stage\src\cmd\bin\relay-linux-amd64" -Force -ErrorAction SilentlyContinue }
     Push-Location "$stage\out"
     & $Fnpack build --nosign --directory "$stage\src" | Out-Null
     Pop-Location
