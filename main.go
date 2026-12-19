@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const appVersion = "1.3.1"
+const appVersion = "1.3.2"
 
 // 默认配置；安装后可用 ${TRIM_PKGVAR}/config.json 覆盖。
 // 开源仓库不内置任何真实 Key：默认留空，请在安装后通过桌面配置页或 config.json 填写。
@@ -70,7 +70,7 @@ func loadConfig(path string) (*Config, error) {
 	if v := os.Getenv("SCMAX_TOKEN"); v != "" {
 		cfg.Token = v
 	}
-	if cfg.URL == "" {
+	if cfg.URL == "" && cfg.UID != "" {
 		cfg.URL = "https://" + cfg.UID + ".max.ft07.com/v1/send"
 	}
 	if cfg.Port == 0 {
@@ -323,6 +323,28 @@ func prefixed(prefix, title string) string {
 	return prefix + " " + title
 }
 
+// normalizeUpstream 把「只填域名」的写法补全为完整接口地址：
+// 已以 /send 结尾（含 /v1/send、兼容接口 /<key>.send）时原样保留，否则自动补 /v1/send。
+func normalizeUpstream(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return ""
+	}
+	if strings.HasSuffix(v, "/send") {
+		return v
+	}
+	return strings.TrimSuffix(v, "/") + "/v1/send"
+}
+
+// upstreamBase 给输入框显示用：去掉固定的 /v1/send 后缀，避免用户手改这一段。
+func upstreamBase(u string) string {
+	u = strings.TrimSpace(u)
+	if strings.HasSuffix(u, "/v1/send") {
+		return strings.TrimSuffix(u, "/v1/send")
+	}
+	return u
+}
+
 func maskKey(k string) string {
 	r := []rune(k)
 	if len(r) <= 12 {
@@ -428,7 +450,8 @@ func (r *relay) configView() map[string]any {
 		"version": appVersion, "key_set": cfg.Key != "", "key_hint": maskKey(cfg.Key),
 		"uid": cfg.UID, "token": cfg.Token, "tags": cfg.Tags, "port": cfg.Port,
 		"title_prefix": cfg.TitlePrefix, "test_title": cfg.TestTitle,
-		"upstream": cfg.URL, "tcp_ok": r.tcpOK.Load(),
+		"upstream": cfg.URL, "upstream_base": upstreamBase(cfg.URL),
+		"tcp_ok": r.tcpOK.Load(),
 	}
 }
 
@@ -474,7 +497,7 @@ func (r *relay) handleConfig(w http.ResponseWriter, req *http.Request) {
 	next.TitlePrefix = strings.TrimSpace(in.TitlePrefix)
 	next.TestTitle = strings.TrimSpace(in.TestTitle)
 	if v := strings.TrimSpace(in.URL); v != "" {
-		next.URL = v
+		next.URL = normalizeUpstream(v)
 	}
 	if err := saveConfig(r.configPath, &next); err != nil {
 		r.mu.Unlock()
@@ -611,16 +634,21 @@ code.url{display:block;word-break:break-all;font-size:13px;background:#0f172a;co
 .status{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#6b7280;margin-bottom:14px;align-items:center}
 .pill{display:inline-block;padding:2px 9px;border-radius:999px;background:#dcfce7;color:#166534;font-weight:600}
 .pill.bad{background:#fee2e2;color:#b91c1c}
+.field .input-group{display:flex}
+.field .input-group input{border-radius:8px 0 0 8px}
+.field .addon{padding:9px 11px;border:1px solid #cbd5e1;border-left:0;border-radius:0 8px 8px 0;background:#f1f5f9;color:#475569;font-size:13px;white-space:nowrap;flex:none}
+.field .hint a{color:#2563eb}
 @media (prefers-color-scheme: dark){
 body{background:#0b1220;color:#e5e7eb}.card{background:#111827}header{background:linear-gradient(135deg,#1d4ed8,#1e3a8a)}
 label{color:#cbd5e1}input{background:#0f172a;border-color:#334155;color:#e5e7eb}
 .box{background:#0f172a;border-color:#1f2937}.hint,.status{color:#94a3b8}
-.btn.secondary{background:#1f2937;color:#e5e7eb}}
+.btn.secondary{background:#1f2937;color:#e5e7eb}
+.field .addon{background:#1f2937;border-color:#334155;color:#94a3b8}}
 </style>
 </head>
 <body>
 <div class="card">
-<header><h1>Server酱中转</h1><p>飞牛系统通知 → Server酱 Max · <span id="ver">v1.3.1</span></p></header>
+<header><h1>Server酱中转</h1><p>飞牛系统通知 → Server酱 Max · <span id="ver">v1.3.2</span></p></header>
 <main>
 <div class="status"><span>服务：<span class="pill" id="state">运行中</span></span><span>上游：<span id="upstreamText">-</span></span></div>
 <div class="box">
@@ -631,10 +659,10 @@ label{color:#cbd5e1}input{background:#0f172a;border-color:#334155;color:#e5e7eb}
 <div class="box">
 <h2>② 配置</h2>
 <div class="row">
-<div class="field"><label for="key">Server酱 Max SendKey</label><input id="key" type="password" autocomplete="off" placeholder="已保存，留空表示不修改"><div class="hint" id="keyhint"></div></div>
+<div class="field"><label for="key">Server酱 Max SendKey</label><input id="key" type="password" autocomplete="off" placeholder="scx-&lt;UID&gt;-&lt;Key&gt;"><div class="hint" id="keyhint"></div></div>
 </div>
 <div class="row">
-<div class="field"><label for="upstream">上游地址</label><input id="upstream" type="text" autocomplete="off" placeholder="https://<你的UID>.max.ft07.com/v1/send"><div class="hint">Server酱 Max 的推送接口，需以 http:// 或 https:// 开头；留空则保持当前地址。</div></div>
+<div class="field"><label for="upstream">上游地址</label><div class="input-group"><input id="upstream" type="text" autocomplete="off" placeholder="https://&lt;你的UID&gt;.max.ft07.com"><span class="addon">/v1/send</span></div><div class="hint">只需填到域名即可，<code>/v1/send</code> 会自动拼接；留空则保持当前地址。</div></div>
 </div>
 <div class="row">
 <div class="field"><label for="prefix">标题前缀</label><input id="prefix" type="text" placeholder="例如【fnOS】"><div class="hint">会加在所有转发通知和测试消息的标题前，留空则不加。</div></div>
@@ -665,8 +693,9 @@ function refresh(){
   api('/api/config').then(function(r){ return r.json(); }).then(function(c){
     el('ver').textContent = 'v' + c.version;
     el('upstreamText').textContent = c.upstream;
-    el('upstream').value = c.upstream || '';
-    el('keyhint').textContent = c.key_set ? '已保存：' + c.key_hint : '未配置';
+    el('upstream').value = c.upstream_base || '';
+    if (c.key_set) { el('keyhint').innerHTML = '已保存：' + c.key_hint + '（留空表示不修改）'; }
+    else { el('keyhint').innerHTML = '还没有 Key？请前往 <a href="https://max.ft07.com/keys" target="_blank" rel="noreferrer">https://max.ft07.com/keys</a> 获取'; }
     el('token').value = c.token || '';
     el('tags').value = (c.tags || []).join(', ');
     el('port').value = c.port;

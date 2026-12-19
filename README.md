@@ -23,6 +23,7 @@
 ### 2. 填入 Server酱 Key
 
 装好后桌面出现「Server酱中转」图标，点开配置页，填写 **Server酱 Max SendKey**，点「保存配置」。
+没有 Key 时输入框下方会提示「请前往 <https://max.ft07.com/keys> 获取」。
 也可以直接编辑 `/var/apps/ScmaxRelay/var/config.json`（权限 600）。
 
 ### 3. 配置飞牛通知
@@ -49,7 +50,7 @@
 | --- | --- | --- |
 | `key` | 空 | 必填。Server酱 Max 的 `scx-` Key |
 | `uid` | 空 | Key 中 `scx-<uid>-` 的 uid；用于拼默认上游地址 |
-| `url` | 空 | 上游接口，留空则用 `https://<uid>.max.ft07.com/v1/send`；也可填其它 Server酱兼容接口，需 `http(s)://` 开头 |
+| `url` | 空 | 上游接口，留空则用 `https://<uid>.max.ft07.com/v1/send`；也可填其它 Server酱兼容接口，需 `http(s)://` 开头。配置页只需填到域名，`/v1/send` 自动拼接 |
 | `token` | `change-me` | URL 路径口令，`/push/<token>`；改后要同步改飞牛里的地址 |
 | `tags` | `["飞牛","预警"]` | 消息标签 |
 | `port` | `8787` | 监听端口；改完需在应用中心重启 |
