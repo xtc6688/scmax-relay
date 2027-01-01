@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-const appVersion = "1.5.0"
+const appVersion = "1.5.1"
 
 // 默认配置；安装后可用 ${TRIM_PKGVAR}/config.json 覆盖。
 // 开源仓库不内置任何真实 Key：默认留空，请在安装后通过管理页或 config.json 填写。
@@ -541,12 +541,14 @@ func (r *relay) requireAdmin(h http.HandlerFunc) http.HandlerFunc {
 				writeJSON(w, http.StatusUnsupportedMediaType, map[string]any{"ok": false, "error": "content-type must be application/json"})
 				return
 			}
-			// Origin 存在时必须同源
+			// 不在这里做 Origin 严格比对：飞牛网关会重写 Host，Origin（NAS 地址）
+			// 与 Host（内部值）永远不相等，误伤正常访问。
+			// 跨站表单本身无法发送 application/json（会触发预检，而本服务不下发任何
+			// CORS 头），CSRF 已由「必须是 JSON」+「网关管理员身份」覆盖。
 			if origin := req.Header.Get("Origin"); origin != "" {
 				u := strings.TrimPrefix(strings.TrimPrefix(origin, "https://"), "http://")
 				if u != req.Host {
-					writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin rejected"})
-					return
+					log.Printf("origin 与 Host 不一致（网关重写 Host 时常见，仅记录）：origin=%s host=%s", origin, req.Host)
 				}
 			}
 		}
@@ -896,8 +898,10 @@ const indexHTML = `<!doctype html>
 <title>Server酱中转</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#eef2f7;color:#1f2937;display:flex;justify-content:center;padding:24px}
-.card{width:min(760px,100%);background:#fff;border-radius:16px;box-shadow:0 10px 30px rgba(15,40,80,.12);overflow:hidden}
+html,body{margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#eef2f7;color:#1f2937;padding:24px 16px}
+#app{width:min(760px,100%);margin:0 auto}
+.card{width:100%;background:#fff;border-radius:16px;box-shadow:0 10px 30px rgba(15,40,80,.12);overflow:hidden}
 header{padding:20px 24px;background:linear-gradient(135deg,#2f7df6,#1352c4);color:#fff}
 header h1{margin:0;font-size:20px}
 header p{margin:6px 0 0;font-size:13px;opacity:.85}
@@ -927,10 +931,10 @@ code.url{display:block;word-break:break-all;font-size:13px;background:#0f172a;co
 .notice{background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:10px;padding:12px 14px;font-size:13px;margin-bottom:16px}
 .notice b{color:#7c2d12}
 .hidden{display:none!important}
-.center{max-width:460px;margin:48px auto 0}
-.center .card{padding:24px}
-.center h1{font-size:18px;margin:0 0 8px}
-.center p{margin:0 0 10px;font-size:13px;color:#6b7280}
+#denied{width:min(460px,100%);margin:48px auto 0}
+#denied .card{padding:24px}
+#denied h1{font-size:18px;margin:0 0 8px}
+#denied p{margin:0 0 10px;font-size:13px;color:#6b7280;text-align:left}
 @media (prefers-color-scheme: dark){
 body{background:#0b1220;color:#e5e7eb}.card{background:#111827}header{background:linear-gradient(135deg,#1d4ed8,#1e3a8a)}
 label{color:#cbd5e1}input{background:#0f172a;border-color:#334155;color:#e5e7eb}
@@ -942,7 +946,7 @@ label{color:#cbd5e1}input{background:#0f172a;border-color:#334155;color:#e5e7eb}
 </head>
 <body>
 
-<div id="denied" class="center hidden">
+<div id="denied" class="hidden">
   <div class="card">
     <h1>无法访问管理功能</h1>
     <p id="deniedMsg">管理功能只允许在飞牛桌面内以管理员身份打开。</p>
@@ -953,7 +957,7 @@ label{color:#cbd5e1}input{background:#0f172a;border-color:#334155;color:#e5e7eb}
 
 <div id="app" class="hidden">
 <div class="card">
-<header><h1>Server酱中转</h1><p>飞牛系统通知 → Server酱 Max · <span id="ver">v1.5.0</span></p>
+<header><h1>Server酱中转</h1><p>飞牛系统通知 → Server酱 Max · <span id="ver">v1.5.1</span></p>
 <span class="right" id="who"></span></header>
 <main>
 <div class="status"><span>服务：<span class="pill" id="state">运行中</span></span><span>上游：<span id="upstreamText">-</span></span><span id="who2"></span></div>
