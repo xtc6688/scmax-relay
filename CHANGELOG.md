@@ -1,5 +1,18 @@
 # 更新日志
 
+## [1.5.0] - 2026-01-01
+
+管理鉴权改为完全复用飞牛统一网关身份，去掉口令体系。
+
+- 管理权限来自网关转发的 `X-Trim-Isadmin`，**不再需要管理员口令、登录页与会话 Cookie**
+- 只在 Unix Socket（`app.sock`）上信任 `X-Trim-*` Header；TCP 直连一律不授予管理权限，
+  局域网无法通过伪造 Header 越权
+- 移除 `/api/login`、`/api/logout`、`/api/password`，以及 `admin_hash` / `admin_must_change` /
+  `session_secret` 三个配置项
+- 推送令牌 `/push/<token>` 的生成与强制校验保持不变（常显比较，缺失或错误一律 403）
+- Docker 部署用可选的 `SCMAX_ADMIN_TOKEN` 作为管理凭据（常显比较）
+- 安装向导改为纯说明，不再要求设置口令
+
 ## [1.4.1] - 2026-01-01
 
 - 新增 `reset-password` 子命令：升级后拿不到安装时生成的初始管理员口令时，可在 NAS 上直接重置。

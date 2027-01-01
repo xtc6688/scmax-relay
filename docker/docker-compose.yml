@@ -14,7 +14,8 @@ services:
       SC_UID: ""
       # 可选：指定的推送令牌；留空则由 init 随机生成（推荐）
       RELAY_TOKEN: ""
-      # 首次启动时的管理员口令；留空则生成一次性随机口令并打印在日志
-      SCMAX_ADMIN_PASSWORD: ""
+      # 可选：Docker 部署没有飞牛统一网关，设置后会话校验改用该令牌
+      # 请求需带 Authorization: Bearer <此值>，留空则管理接口仅拒绝
+      SCMAX_ADMIN_TOKEN: ""
     volumes:
       - ./data:/data

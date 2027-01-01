@@ -1,36 +1,10 @@
 [
     {
-        "stepTitle": "设置管理员口令",
+        "stepTitle": "安装说明",
         "items": [
             {
                 "type": "tips",
-                "helpText": "管理页面（配置、发送测试、重新生成令牌）只对通过该口令认证的管理员开放。口令仅保存加盐哈希（PBKDF2-SHA256，21 万次迭代），不保存明文。推送地址中的路径令牌会在本次安装时独立随机生成，不复用默认值。"
-            },
-            {
-                "type": "password",
-                "field": "wizard_admin_password",
-                "label": "管理员口令",
-                "rules": [
-                    {
-                        "required": true,
-                        "message": "请输入管理员口令"
-                    },
-                    {
-                        "min": 8,
-                        "message": "口令长度不能少于 8 位"
-                    }
-                ]
-            },
-            {
-                "type": "password",
-                "field": "wizard_admin_password_confirm",
-                "label": "确认口令",
-                "rules": [
-                    {
-                        "required": true,
-                        "message": "请再次输入管理员口令"
-                    }
-                ]
+                "helpText": "本应用会把飞牛的系统通知转发到 Server酱 Max（微信）。\\n\\n· 管理页面不设口令：只有飞牛管理员身份可以打开，从桌面图标进入即可。\\n· 推送地址中的路径令牌会在本次安装时独立随机生成，不复用任何默认值。\\n\\n安装完成后：\\n1. 桌面打开「Server酱中转」，填写 Server酱 Max 的 SendKey。\\n2. 系统设置 → 系统通知 → 通知设置 → 新增 Webhook 机器人：类型选「其他机器人」（没有就选「飞书机器人」），地址复制页面顶部那一行，密钥留空。\\n3. 点「发送测试」验证。"
             }
         ]
     }

@@ -6,8 +6,5 @@
   "tags": ["飞牛", "预警"],
   "port": 8787,
   "title_prefix": "",
-  "test_title": "飞牛通知测试",
-  "admin_hash": "",
-  "admin_must_change": true,
-  "session_secret": ""
+  "test_title": "飞牛通知测试"
 }

@@ -22,13 +22,13 @@
 
 ### 2. 填入 Server酱 Key
 
-装好后桌面出现「Server酱中转」图标，先输入**管理员口令**（安装向导里设置的那个）登录，
-再填写 **Server酱 Max SendKey**，点「保存配置」。
+装好后从**飞牛桌面**点击「Server酱中转」图标进入（不要用 `IP:8787` 直连），
+填写 **Server酱 Max SendKey**，点「保存配置」。
 没有 Key 时输入框下方会提示「请前往 <https://max.ft07.com/keys> 获取」。
 也可以直接编辑 `/var/apps/ScmaxRelay/var/config.json`（权限 600）。
 
-> 从 1.4.0 起，**所有管理功能（读配置、改配置、发送测试、改口令、重新生成令牌）都必须通过管理员认证**。
-> 推送地址 `/push/<令牌>` 仍需携带本次安装独立生成的路径令牌。
+> **不需要输入任何口令**：1.5.0 起管理权限完全复用飞牛统一网关的身份，
+> 只有飞牛管理员能打开管理页。推送地址 `/push/<令牌>` 仍需携带本次安装独立生成的路径令牌。
 
 ### 3. 配置飞牛通知
 
@@ -55,37 +55,24 @@
 | `key` | 空 | 必填。Server酱 Max 的 `scx-` Key |
 | `uid` | 空 | Key 中 `scx-<uid>-` 的 uid；用于拼默认上游地址 |
 | `url` | 空 | 上游接口，留空则用 `https://<uid>.max.ft07.com/v1/send`；也可填其它 Server酱兼容接口，需 `http(s)://` 开头。配置页只需填到域名，`/v1/send` 自动拼接 |
-| `token` | `change-me` | URL 路径口令，`/push/<token>`；改后要同步改飞牛里的地址 |
+| `token` | 空 | URL 路径口令，`/push/<token>`；由安装时 `init` 随机生成，改后要同步改飞牛里的地址 |
 | `tags` | `["飞牛","预警"]` | 消息标签 |
 | `port` | `8787` | 监听端口；改完需在应用中心重启 |
 | `title_prefix` | 空 | 标题前缀，加在所有转发通知与测试消息前 |
 | `test_title` | `飞牛通知测试` | 点「发送测试」时的标题 |
-| `admin_hash` | 空 | 管理员口令的 PBKDF2-SHA256 哈希（`pbkdf2-sha256$<迭代>$<salt>$<hash>`），安装时写入 |
-| `admin_must_change` | `true` | 是否仍为初始口令；修改口令后自动置 `false` |
-| `session_secret` | 空 | 会话 Cookie 的 HMAC 密钥，安装时随机生成（64 hex） |
+`token` 由安装时的 `init` 生成，**没有任何默认值**。
 
-`token` / `admin_hash` / `session_secret` 三项由安装时的 `init` 生成，**没有任何默认值**。
-
-环境变量（可选，优先级高于配置文件）：`SC_KEY`、`SC_UID`、`SC_URL`、`SCMAX_TOKEN`、`SCMAX_CONFIG`。
-初始化时额外识别：`RELAY_TOKEN`（指定推送令牌，须 16-64 位）、`SCMAX_ADMIN_PASSWORD`（指定管理员口令）。
+环境变量（可选，优先级高于配置文件）：`SC_KEY`、`SC_UID`、`SC_URL`、`SCMAX_TOKEN`、`SCMAX_CONFIG`、`SCMAX_ADMIN_TOKEN`。
+初始化时额外识别：`RELAY_TOKEN`（指定推送令牌，须 16-64 位）。
 
 ### 命令行
 
 ```bash
-scmax-relay init      # 生成/补齐 token、session_secret、admin_hash（幂等，不会覆盖已有值）
-scmax-relay reset-password [新口令]   # 在 NAS 上重置管理员口令（升级后拿不到初始口令时用）
+scmax-relay init      # 生成/补齐推送令牌（幂等，不会覆盖已有值）
 scmax-relay serve     # 启动服务（默认行为）
 ```
 
-`init` 会在首次运行时生成一次性随机管理员口令并打印到标准输出；**只打印一次，请立刻登录修改**。
-
-`reset-password` 不带参数时随机生成一个 16 位口令并打印；带参数则直接用指定口令（至少 8 位）。
-重置后需到应用中心重启应用才会生效：
-
-```bash
-/var/apps/ScmaxRelay/var/relay-linux-amd64 reset-password '你的新口令'
-# ARM 设备把 amd64 换成 arm64
-```
+`init` 在首次运行时生成 32 hex 推送令牌并打印，供你填进飞牛的 Webhook 地址。
 
 ---
 
@@ -142,7 +129,8 @@ docker compose up -d --build
 
 **飞牛「测试发送」报失败**：确认地址是 `http://`（不是 `https://`）、用的是 `/push/<口令>` 而不是把口令填进「密钥」字段；机器人类型选飞书时密钥必须留空。
 
-**桌面图标点开空白**：网关 socket 没起来，看 `info.log` 是否有 `ui socket`；也可以直接用 `http://<NAS内网IP>:8787/` 打开配置页。
+**从桌面打开提示「无法访问管理功能」**：说明请求没走飞牛统一网关（很可能是直接用了 `IP:8787`）。
+回到飞牛桌面点图标进入即可；同时确认 `info.log` 里有 `ui socket` 一行。
 
 **端口被占用**：在配置页把端口改成别的（如 8788），到应用中心重启应用，再同步修改飞牛里的 Webhook 地址。
 
@@ -152,12 +140,14 @@ docker compose up -d --build
 
 ### 两条硬约束
 
-1. **管理功能只能经认证的管理员访问。**
-   `/api/config`、`/api/test`、`/api/password`、`/api/token` 全部要求有效的管理员会话
-   （HttpOnly + `SameSite=Strict` Cookie，`HMAC-SHA256` 签名，12 小时过期）。
-   未认证请求一律 `401`，不会泄露配置或 Key 的任何片段。
-   登录失败 5 次后锁定 15 分钟（按来源 IP）。
-   `POST` 还要求 `Content-Type: application/json` 并校验 `Origin` 同源，阻断表单型 CSRF。
+1. **管理功能只认飞牛统一网关身份。**
+   飞牛网关校验登录态后，会把 `X-Trim-Userid` / `X-Trim-Isadmin` / `X-Trim-Username`
+   转发到应用的 Unix Socket；本应用只在**该 Socket** 上信任这三个 Header，并额外要求 `X-Trim-Isadmin: true`。
+   `IP:8787` 直连不携带网关身份，管理接口一律 `403`——局域网里伪造 `X-Trim-Isadmin: true`
+   也拿不到权限，因为 TCP 监听器根本不解析这些 Header。
+   `/api/config`、`/api/test`、`/api/token` 全部要求管理员身份，`POST` 还要求
+   `Content-Type: application/json` 并校验 `Origin` 同源，阻断表单型 CSRF。
+   不设口令、不做会话 Cookie，也就不存在"忘记口令登不进去"的问题。
 
 2. **推送凭证按安装独立生成并强制校验。**
    `/push/<token>` 的令牌在每次安装时由 `init` 随机生成（32 hex），
@@ -165,11 +155,17 @@ docker compose up -d --build
    校验用 `crypto/subtle.ConstantTimeCompare` 做常显比较；令牌未配置或路径缺失时直接 `403`，绝不放行。
    页面上的「重新生成令牌」会让旧地址**立即失效**，需要同步更新飞牛里的机器人地址。
 
-### 口令与令牌
+### 为什么用网关身份而不是自己搞口令
 
-- 管理员口令只保存 `pbkdf2-sha256` 加盐哈希（21 万次迭代、16 字节盐），不保存明文。
-- 通过安装向导设置；未经向导安装时会生成一次性随机口令并打印到日志。
-- `session_secret` 单独保存于配置文件，泄漏后轮换即可让所有会话失效。
+- 飞牛已经有一套登录态与用户/管理员体系，重复造一套口令只会多一个需要保管的秘密。
+- 网关保证"请求确实来自已登录的飞牛用户"，应用只需判断是不是管理员（官方文档明确这么用）。
+- 风险点在于 Header 可被伪造，所以必须按"来源通道"区分：只有 `app.sock` 上的请求才认，
+  这条边界写死在代码里（`withGatewayIdentity` 只挂在 Unix Socket 的 handler 上）。
+
+### Docker 部署
+
+Docker 没有飞牛网关，可用 `SCMAX_ADMIN_TOKEN` 指定一个管理令牌，
+请求带 `Authorization: Bearer <该值>` 即可获得管理权限（常显比较）。留空则管理接口一律拒绝。
 
 ### 其他
 
