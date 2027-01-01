@@ -1,5 +1,21 @@
 # 更新日志
 
+## [1.4.0] - 2026-01-01
+
+安全加固，两条硬性约束落地：
+
+- **管理功能仅对认证管理员开放**：`/api/config`、`/api/test`、`/api/password`、`/api/token`
+  全部要求管理员会话（HttpOnly + SameSite=Strict 的 HMAC 签名 Cookie，12 小时过期）；
+  未认证返回 401，不泄露任何配置片段。
+- **推送令牌按安装独立生成**：`init` 在安装时随机生成 32 hex 令牌与 64 hex 会话密钥，
+  仓库不再有任何默认令牌（原先固定值 `change-me` 已移除）。
+- **强制校验**：`/push/<token>` 使用 `subtle.ConstantTimeCompare` 常显比较；
+  令牌未配置、路径缺失或令牌错误一律 403，不再存在“空令牌即放行”的分支。
+- 登录失败 5 次锁定 15 分钟（按 IP）；`POST` 强制 `application/json` 并校验 `Origin` 同源。
+- 新增修改管理员口令、重新生成推送令牌两个管理操作（均在认证之后）。
+- 新增安装向导设置管理员口令；`cmd/install_callback` 调 `init` 完成凭据初始化。
+- Docker 镜像改为多阶段 Go 构建（原先沿用旧 Python 版本），`entrypoint.sh` 首启自动 `init`。
+
 ## [1.3.2] - 2026-12-19
 
 - 「上游地址」改为只填域名（如 `https://11524.max.ft07.com`），固定的 `/v1/send` 以后缀形式自动拼接，输入框里不再出现这一段。

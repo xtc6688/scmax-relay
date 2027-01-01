@@ -1,14 +1,47 @@
 #!/bin/bash
 
-# 安装完成后：生成默认配置（不改动已存在的配置）
+# 安装完成后：按「本次安装」生成独立凭据
+#   - 推送令牌（URL 路径口令）：每个安装一份随机值，不复用默认值
+#   - 管理员会话密钥
+#   - 管理员口令哈希（来自安装向导；未提供时生成一次性随机口令并只写入日志）
+
 set -u
 
 CMD_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LOG="${TRIM_TEMP_LOGFILE:-/dev/null}"
+
 mkdir -p "${TRIM_PKGVAR}" 2>/dev/null || true
 
-if [ ! -f "${TRIM_PKGVAR}/config.json" ]; then
-    cp -f "${CMD_DIR}/default-config.json" "${TRIM_PKGVAR}/config.json" || exit 1
-    chmod 600 "${TRIM_PKGVAR}/config.json" 2>/dev/null || true
+detect_arch() {
+    case "$(uname -m 2>/dev/null)" in
+        x86_64|amd64) echo "amd64" ;;
+        aarch64|arm64) echo "arm64" ;;
+        *) echo "" ;;
+    esac
+}
+
+ARCH="$(detect_arch)"
+BIN="${CMD_DIR}/bin/relay-linux-${ARCH}"
+
+if [ -z "${ARCH}" ] || [ ! -f "${BIN}" ]; then
+    echo "警告: 未找到可执行文件 ${BIN}，跳过凭据初始化；应用首次启动时会自动生成" >> "${LOG}"
+    exit 0
 fi
+
+chmod 755 "${BIN}" 2>/dev/null || true
+
+# 向导里填的管理员口令（可能为空）；为空则 init 自行生成并打印
+INIT_PW="${wizard_admin_password:-}"
+
+SCMAX_CONFIG="${TRIM_PKGVAR}/config.json" \
+SCMAX_ADMIN_PASSWORD="${INIT_PW}" \
+    "${BIN}" init >> "${LOG}" 2>&1
+
+RC=$?
+if [ ${RC} -ne 0 ]; then
+    echo "警告: 凭据初始化失败（退出码 ${RC}），应用首次启动时会重试" >> "${LOG}"
+fi
+
+chmod 600 "${TRIM_PKGVAR}/config.json" 2>/dev/null || true
 
 exit 0

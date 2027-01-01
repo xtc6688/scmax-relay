@@ -1,14 +1,40 @@
 #!/bin/bash
 
-# 升级：保留已有 config.json（Key、口令、标签），只在缺失时补默认配置
+# 升级：保留已有配置与凭据，只在字段缺失时补齐（新增安装不会覆盖旧口令/旧令牌）
 set -u
 
 CMD_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LOG="${TRIM_TEMP_LOGFILE:-/dev/null}"
+
 mkdir -p "${TRIM_PKGVAR}" 2>/dev/null || true
 
-if [ ! -f "${TRIM_PKGVAR}/config.json" ]; then
-    cp -f "${CMD_DIR}/default-config.json" "${TRIM_PKGVAR}/config.json" || exit 1
-    chmod 600 "${TRIM_PKGVAR}/config.json" 2>/dev/null || true
+detect_arch() {
+    case "$(uname -m 2>/dev/null)" in
+        x86_64|amd64) echo "amd64" ;;
+        aarch64|arm64) echo "arm64" ;;
+        *) echo "" ;;
+    esac
+}
+
+ARCH="$(detect_arch)"
+BIN="${CMD_DIR}/bin/relay-linux-${ARCH}"
+
+if [ -z "${ARCH}" ] || [ ! -f "${BIN}" ]; then
+    echo "警告: 未找到可执行文件 ${BIN}，跳过凭据检查" >> "${LOG}"
+    exit 0
 fi
+
+chmod 755 "${BIN}" 2>/dev/null || true
+
+# init 是幂等的：已有 token / session_secret / admin_hash 时不会改动
+SCMAX_CONFIG="${TRIM_PKGVAR}/config.json" \
+    "${BIN}" init >> "${LOG}" 2>&1
+
+RC=$?
+if [ ${RC} -ne 0 ]; then
+    echo "警告: 凭据检查失败（退出码 ${RC}）" >> "${LOG}"
+fi
+
+chmod 600 "${TRIM_PKGVAR}/config.json" 2>/dev/null || true
 
 exit 0
