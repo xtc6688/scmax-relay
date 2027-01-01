@@ -1,4 +1,4 @@
-Server酱中转（ScmaxRelay）v1.4.0
+Server酱中转（ScmaxRelay）v1.4.1
 
 作用：把飞牛 fnOS 系统通知（Webhook 机器人）转发到 Server酱 Max /v1/send。
 
@@ -42,3 +42,8 @@ Server酱中转（ScmaxRelay）v1.4.0
 }
 日志：/var/apps/ScmaxRelay/var/info.log
 健康检查（不含敏感信息）：http://<NAS内网IP>:8787/healthz
+
+忘记管理员口令时（例如从旧版本升级、没记下生成的口令）：
+  ARM/x86 对应 amd64 或 arm64，执行：
+    /var/apps/ScmaxRelay/var/relay-linux-amd64 reset-password '你的新口令'
+  不带参数则随机生成一个 16 位口令并打印。执行后到应用中心重启应用生效。

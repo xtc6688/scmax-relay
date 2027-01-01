@@ -29,7 +29,7 @@ import (
 	"time"
 )
 
-const appVersion = "1.4.0"
+const appVersion = "1.4.1"
 
 // 默认配置；安装后可用 ${TRIM_PKGVAR}/config.json 覆盖。
 // 开源仓库不内置任何真实 Key：默认留空，请在安装后通过桌面配置页或 config.json 填写。
@@ -417,6 +417,21 @@ func (r *relay) snapshot() Config {
 	return *r.cfg
 }
 
+// reloadConfig 从磁盘重读配置。登录时调用，使 `reset-password` 之后无需重启即可用新口令登录。
+// 仅在读取失败时保留内存中的旧值（例如文件被临时锁住）。
+func (r *relay) reloadConfig() *Config {
+	fresh, err := loadConfig(r.configPath)
+	if err != nil {
+		log.Printf("重新读取配置失败（沿用内存中的配置）: %v", err)
+		return nil
+	}
+	r.mu.Lock()
+	*r.cfg = *fresh
+	cfg := *r.cfg
+	r.mu.Unlock()
+	return &cfg
+}
+
 func (r *relay) push(cfg Config, title, desp string) (int, string) {
 	payload := map[string]any{"key": cfg.Key, "title": title, "desp": desp}
 	if len(cfg.Tags) > 0 {
@@ -697,6 +712,8 @@ func (r *relay) handleLogin(w http.ResponseWriter, req *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid json"})
 		return
 	}
+	// 每次登录都重读配置，这样 reset-password / 手工改 config.json 立刻生效
+	r.reloadConfig()
 	cfg := r.snapshot()
 	if cfg.AdminHash == "" {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": "管理员口令尚未初始化，请重启应用"})
@@ -998,6 +1015,35 @@ func runInit(path string) error {
 	return nil
 }
 
+// runResetPassword 供管理员在本地重置登录口令（升级后拿不到初始口令时使用）。
+// 不带参数则随机生成一个一次性口令并打印。
+func runResetPassword(path, newPw string) error {
+	cfg, err := loadConfig(path)
+	if err != nil {
+		return err
+	}
+	generated := false
+	newPw = strings.TrimSpace(newPw)
+	if newPw == "" {
+		newPw = randPassword(16)
+		generated = true
+	}
+	if len(newPw) < 8 {
+		return fmt.Errorf("口令长度不能少于 8 位")
+	}
+	cfg.AdminHash = hashPassword(newPw)
+	cfg.AdminMustChange = false
+	if err := saveConfig(path, cfg); err != nil {
+		return err
+	}
+	fmt.Println("管理员口令已重置。")
+	if generated {
+		fmt.Printf("新口令（仅此一次，请立即登录修改）: %s\n", newPw)
+	}
+	fmt.Println("请到飞牛应用中心重启「Server酱中转」后使用新口令登录。")
+	return nil
+}
+
 func dirOf(p string) string {
 	if i := strings.LastIndexByte(p, '/'); i > 0 {
 		return p[:i]
@@ -1013,6 +1059,16 @@ func main() {
 		case "init":
 			if err := runInit(cfgPath); err != nil {
 				log.Fatalf("init: %v", err)
+			}
+			return
+		case "reset-password":
+			// 支持 `reset-password 新口令`，也支持不带参数（随机生成）
+			arg := ""
+			if len(os.Args) > 2 {
+				arg = os.Args[2]
+			}
+			if err := runResetPassword(cfgPath, arg); err != nil {
+				log.Fatalf("reset-password: %v", err)
 			}
 			return
 		}

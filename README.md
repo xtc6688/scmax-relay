@@ -73,10 +73,19 @@
 
 ```bash
 scmax-relay init      # 生成/补齐 token、session_secret、admin_hash（幂等，不会覆盖已有值）
+scmax-relay reset-password [新口令]   # 在 NAS 上重置管理员口令（升级后拿不到初始口令时用）
 scmax-relay serve     # 启动服务（默认行为）
 ```
 
 `init` 会在首次运行时生成一次性随机管理员口令并打印到标准输出；**只打印一次，请立刻登录修改**。
+
+`reset-password` 不带参数时随机生成一个 16 位口令并打印；带参数则直接用指定口令（至少 8 位）。
+重置后需到应用中心重启应用才会生效：
+
+```bash
+/var/apps/ScmaxRelay/var/relay-linux-amd64 reset-password '你的新口令'
+# ARM 设备把 amd64 换成 arm64
+```
 
 ---
 
