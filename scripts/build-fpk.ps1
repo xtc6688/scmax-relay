@@ -1,4 +1,4 @@
-﻿# 构建 ScmaxRelay 的 fnOS FPK 包（Windows）。
+# 构建 ScmaxRelay 的 fnOS FPK 包（Windows）。
 # 需要 Go >= 1.23；fnpack 缺失时自动下载官方版本。
 $ErrorActionPreference = 'Stop'
 
@@ -35,10 +35,11 @@ Write-Host '[build] 编译 Linux amd64 / arm64'
 New-Item -ItemType Directory -Force -Path cmd\bin | Out-Null
 $env:CGO_ENABLED = '0'
 $env:GOOS = 'linux'; $env:GOARCH = 'amd64'
-& go build -trimpath -ldflags '-s -w' -o cmd\bin\relay-linux-amd64 .
+# -tags fpk：FPK 构建不含 Docker 管理令牌旁路，管理入口只有飞牛统一网关
+& go build -tags fpk -trimpath -ldflags '-s -w' -o cmd\bin\relay-linux-amd64 .
 if ($LASTEXITCODE -ne 0) { Die 'amd64 编译失败' }
 $env:GOARCH = 'arm64'
-& go build -trimpath -ldflags '-s -w' -o cmd\bin\relay-linux-arm64 .
+& go build -tags fpk -trimpath -ldflags '-s -w' -o cmd\bin\relay-linux-arm64 .
 if ($LASTEXITCODE -ne 0) { Die 'arm64 编译失败' }
 Remove-Item Env:GOOS, Env:GOARCH, Env:CGO_ENABLED
 

@@ -51,8 +51,9 @@ fi
 # 1. 交叉编译
 log "编译 Linux amd64 / arm64"
 mkdir -p cmd/bin
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags '-s -w' -o cmd/bin/relay-linux-amd64 .
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags '-s -w' -o cmd/bin/relay-linux-arm64 .
+# -tags fpk：FPK 构建不含 Docker 管理令牌旁路，管理入口只有飞牛统一网关
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags fpk -trimpath -ldflags '-s -w' -o cmd/bin/relay-linux-amd64 .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags fpk -trimpath -ldflags '-s -w' -o cmd/bin/relay-linux-arm64 .
 
 # 2. 打包（all / x86 / arm 三个变体）
 OUT_DIR="${ROOT}/dist"

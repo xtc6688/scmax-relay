@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-const appVersion = "1.5.1"
+const appVersion = "1.5.2"
 
 // 默认配置；安装后可用 ${TRIM_PKGVAR}/config.json 覆盖。
 // 开源仓库不内置任何真实 Key：默认留空，请在安装后通过管理页或 config.json 填写。
@@ -498,18 +498,13 @@ func (r *relay) push(cfg Config, title, desp string) (int, string) {
 	return resp.StatusCode, string(raw)
 }
 
-// adminToken 返回可选的 Docker 管理令牌（网关不可用时用）。
-func adminToken() string {
-	return strings.TrimSpace(os.Getenv("SCMAX_ADMIN_TOKEN"))
-}
-
 // gatewayAdmin 判断请求是否具备管理权限。
 // 只有网关转发的管理员身份，或显式配置的 Docker 管理令牌，才被接受。
 func gatewayAdmin(req *http.Request) (bool, *gatewayUser) {
 	if gu := gatewayFrom(req); gu != nil {
 		return gu.IsAdmin, gu
 	}
-	if tok := adminToken(); tok != "" {
+	if tok := dockerAdminToken(); tok != "" {
 		got := strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer ")
 		got = strings.TrimSpace(got)
 		if got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(tok)) == 1 {
@@ -640,7 +635,7 @@ func (r *relay) handleSession(w http.ResponseWriter, req *http.Request) {
 	}
 	if gatewayFrom(req) != nil {
 		out["mode"] = "gateway"
-	} else if adminToken() != "" {
+	} else if dockerAdminToken() != "" {
 		out["mode"] = "token"
 	} else {
 		out["mode"] = "none"
@@ -957,7 +952,7 @@ label{color:#cbd5e1}input{background:#0f172a;border-color:#334155;color:#e5e7eb}
 
 <div id="app" class="hidden">
 <div class="card">
-<header><h1>Server酱中转</h1><p>飞牛系统通知 → Server酱 Max · <span id="ver">v1.5.1</span></p>
+<header><h1>Server酱中转</h1><p>飞牛系统通知 → Server酱 Max · <span id="ver">v1.5.2</span></p>
 <span class="right" id="who"></span></header>
 <main>
 <div class="status"><span>服务：<span class="pill" id="state">运行中</span></span><span>上游：<span id="upstreamText">-</span></span><span id="who2"></span></div>

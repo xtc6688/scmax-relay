@@ -1,5 +1,15 @@
 # 更新日志
 
+## [1.5.2] - 2026-01-01
+
+面向应用中心审阅的加固与可验证性补齐：
+
+- FPK 构建加 `-tags fpk`：`docker_token.go`（`!fpk`）被排除，`docker_token_off.go`（`fpk`）生效，
+  `dockerAdminToken()` 恒返回空串 —— FPK 中不存在 `SCMAX_ADMIN_TOKEN`，管理入口只有飞牛网关身份
+- 新增 `scripts/verify-security.sh`：自动核验令牌独立生成、TCP/伪造网关注入头全部 403、
+  网关管理员 200、非管理员与无身份 403、错误与空令牌 403、二进制不含令牌旁路
+- 新增 `docs/审阅说明.md`：逐条对应审阅要求 → 代码位置 → 验证方式
+
 ## [1.5.1] - 2026-01-01
 
 - 修复从飞牛桌面打开管理页报 `cross-origin rejected`：飞牛网关会重写 `Host`，

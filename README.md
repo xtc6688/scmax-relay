@@ -167,6 +167,24 @@ docker compose up -d --build
 Docker 没有飞牛网关，可用 `SCMAX_ADMIN_TOKEN` 指定一个管理令牌，
 请求带 `Authorization: Bearer <该值>` 即可获得管理权限（常显比较）。留空则管理接口一律拒绝。
 
+> **FPK 构建里没有这个开关。** 编译时带 `-tags fpk`，`docker_token.go`（`!fpk`）被排除、
+> `docker_token_off.go`（`fpk`）生效，`dockerAdminToken()` 恒返回空串。
+> 也就是说 FPK 二进制里连 `SCMAX_ADMIN_TOKEN` 这个字符串都不存在，管理入口只有飞牛网关一条。
+
+### 自检脚本
+
+`scripts/verify-security.sh` 不依赖 Key 和外网，可直接用来核验这两条约束：
+
+```bash
+scripts/verify-security.sh /var/apps/ScmaxRelay/var/relay-linux-amd64
+# 结尾应输出：结果：N 通过，0 失败
+```
+
+覆盖：令牌按安装独立生成、TCP 直连与伪造 `X-Trim-*` 均 403、网关管理员身份 200、
+非管理员/无身份 403、错误与空令牌 403、二进制中不含 `SCMAX_ADMIN_TOKEN`。
+
+审阅对照说明见 [docs/审阅说明.md](docs/审阅说明.md)。
+
 ### 其他
 
 - 不要公开分享 `config.json` 或任何含真实凭据的构建产物。
