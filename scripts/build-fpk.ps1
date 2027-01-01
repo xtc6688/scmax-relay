@@ -1,4 +1,4 @@
-# 构建 ScmaxRelay 的 fnOS FPK 包（Windows）。
+﻿# 构建 ScmaxRelay 的 fnOS FPK 包（Windows）。
 # 需要 Go >= 1.23；fnpack 缺失时自动下载官方版本。
 $ErrorActionPreference = 'Stop'
 
