@@ -6,7 +6,7 @@ services:
     container_name: scmax-relay
     restart: unless-stopped
     ports:
-      - "8787:8787"
+      - "18787:18787"
     environment:
       SCMAX_CONFIG: /data/config.json
       # 可选：Server酱 Max Key，也可装完后在管理页填写

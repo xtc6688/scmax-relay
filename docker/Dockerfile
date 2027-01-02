@@ -11,5 +11,5 @@ COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 ENV SCMAX_CONFIG=/data/config.json
 VOLUME ["/data"]
-EXPOSE 8787
+EXPOSE 18787
 ENTRYPOINT ["/entrypoint.sh"]

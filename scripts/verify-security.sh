@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # 安全属性自检：验证「管理功能只经认证管理员访问」与「推送凭证按安装独立生成并强制校验」。
 # 用法：scripts/verify-security.sh [path/to/relay-binary]
-# 不传参数时尝试使用 cmd/bin/relay-linux-<arch>，或当前目录的 ./scmax-relay。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -40,24 +39,47 @@ SOCK="${TMP}/app.sock"
 CFG="${TMP}/config.json"
 PREFIX="/app/ScmaxRelay"
 
+read_token() {
+    python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['token'])" "$1" 2>/dev/null \
+      || sed -n 's/.*"token": "\([^"]*\)".*/\1/p' "$1"
+}
+
 info "1) 推送凭证按安装独立生成"
 for i in 1 2; do
-    SCMAX_CONFIG="${TMP}/c${i}.json" "${BIN}" init >/dev/null 2>&1
+    SCMAX_CONFIG="${TMP}/c${i}.json" "${BIN}" init > "${TMP}/init${i}.out" 2>&1
 done
-T1="$(python3 -c "import json,sys;print(json.load(open('${TMP}/c1.json'))['token'])" 2>/dev/null || sed -n 's/.*"token": "\([^"]*\)".*/\1/p' "${TMP}/c1.json")"
-T2="$(python3 -c "import json,sys;print(json.load(open('${TMP}/c2.json'))['token'])" 2>/dev/null || sed -n 's/.*"token": "\([^"]*\)".*/\1/p' "${TMP}/c2.json")"
+T1="$(read_token "${TMP}/c1.json")"
+T2="$(read_token "${TMP}/c2.json")"
 [ -n "${T1}" ] && [ -n "${T2}" ] && [ "${T1}" != "${T2}" ] && ok "两次独立安装的令牌不同（${T1:0:8}… / ${T2:0:8}…）" || bad "令牌在两次安装间重复或缺失"
 case "${T1}" in
     *[!0-9a-f]*) bad "令牌不是 hex：${T1}" ;;
     *) [ "${#T1}" -ge 16 ] && ok "令牌长度 ${#T1}（>=16）且为小写 hex" || bad "令牌过短：${#T1}" ;;
 esac
 
-info "2) 令牌为缺省值时不放行"
+info "2) 令牌不写入日志"
+if grep -qF "${T1}" "${TMP}/init1.out" 2>/dev/null; then
+    bad "init 输出中包含令牌明文"
+else
+    ok "init 输出不含令牌明文"
+fi
+if grep -qi "已生成" "${TMP}/init1.out" 2>/dev/null; then
+    ok "init 明确提示「已生成」"
+else
+    bad "init 未提示令牌已生成"
+fi
+
+info "3) 启动日志不含令牌"
 printf '{"key":"scx-test","uid":"","url":"http://127.0.0.1:1/v1/send","token":"","tags":["t"],"port":%s,"title_prefix":"","test_title":"t"}\n' "${PORT}" > "${CFG}"
 SCMAX_CONFIG="${CFG}" SCMAX_UI_SOCKET="${SOCK}" SCMAX_GATEWAY_PREFIX="${PREFIX}" "${BIN}" >"${TMP}/run.log" 2>&1 &
 PID=$!
 for _ in $(seq 1 30); do [ -S "${SOCK}" ] && break; sleep 0.2; done
 sleep 0.5
+GEN="$(read_token "${CFG}")"
+if [ -n "${GEN}" ] && grep -qF "${GEN}" "${TMP}/run.log" 2>/dev/null; then
+    bad "服务启动日志中出现令牌明文"
+else
+    ok "服务启动日志不含令牌明文"
+fi
 
 code_tcp() { curl -s -o /dev/null -w '%{http_code}' "$@" 2>/dev/null; }
 code_sock() {
@@ -65,7 +87,7 @@ code_sock() {
         -H 'X-Trim-Userid: 1000' "$@" 2>/dev/null
 }
 
-info "3) 管理接口在 TCP 直连下必须拒绝"
+info "4) 管理接口在 TCP 直连下必须拒绝"
 c="$(code_tcp "http://127.0.0.1:${PORT}/api/config")"
 [ "${c}" = "403" ] && ok "GET /api/config 直连 -> 403" || bad "GET /api/config 直连 -> ${c}（期望 403）"
 c="$(code_tcp -H 'X-Trim-Userid: 1000' -H 'X-Trim-Isadmin: true' -H 'X-Trim-Username: admin' "http://127.0.0.1:${PORT}/api/config")"
@@ -73,7 +95,7 @@ c="$(code_tcp -H 'X-Trim-Userid: 1000' -H 'X-Trim-Isadmin: true' -H 'X-Trim-User
 c="$(code_tcp -X POST -H 'Content-Type: application/json' -H 'X-Trim-Isadmin: true' -d '{}' "http://127.0.0.1:${PORT}/api/token")"
 [ "${c}" = "403" ] && ok "POST /api/token 伪造头 -> 403" || bad "POST /api/token 伪造头 -> ${c}（期望 403）"
 
-info "4) 网关通道 + 管理员身份才放行"
+info "5) 网关通道 + 管理员身份才放行"
 c="$(code_sock -H 'X-Trim-Isadmin: true' -H 'X-Trim-Username: admin' "http://localhost${PREFIX}/api/config")"
 [ "${c}" = "200" ] && ok "网关通道 + IsAdmin=true -> 200" || bad "网关通道 + admin -> ${c}（期望 200）"
 c="$(code_sock -H 'X-Trim-Isadmin: false' -H 'X-Trim-Username: bob' "http://localhost${PREFIX}/api/config")"
@@ -81,7 +103,7 @@ c="$(code_sock -H 'X-Trim-Isadmin: false' -H 'X-Trim-Username: bob' "http://loca
 c="$(code_sock "http://localhost${PREFIX}/api/config")"
 [ "${c}" = "403" ] && ok "网关通道但无身份头 -> 403" || bad "网关通道无身份头 -> ${c}（期望 403）"
 
-info "5) 推送令牌强制校验"
+info "6) 推送令牌强制校验"
 c="$(code_tcp -X POST -H 'Content-Type: application/json' -d '{"title":"x","body":"y"}' "http://127.0.0.1:${PORT}/push/wrongtoken1234567890")"
 [ "${c}" = "403" ] && ok "错误令牌 -> 403" || bad "错误令牌 -> ${c}（期望 403）"
 c="$(code_tcp -X POST -H 'Content-Type: application/json' -d '{"title":"x","body":"y"}' "http://127.0.0.1:${PORT}/push/")"
@@ -89,7 +111,22 @@ c="$(code_tcp -X POST -H 'Content-Type: application/json' -d '{"title":"x","body
 c="$(code_tcp -X POST -H 'Content-Type: application/json' -d '{"title":"x","body":"y"}' "http://127.0.0.1:${PORT}/push")"
 [ "${c}" = "403" ] && ok "缺少路径段 -> 403" || bad "缺少路径段 -> ${c}（期望 403）"
 
-info "6) 构建产物不得含 Docker 令牌旁路"
+info "7) 网关 Socket 权限不得对其它用户开放"
+if [ -S "${SOCK}" ]; then
+    MODE="$(stat -c '%a' "${SOCK}" 2>/dev/null || stat -f '%Lp' "${SOCK}" 2>/dev/null || echo unknown)"
+    case "${MODE}" in
+        6??) 
+            case "${MODE: -1}" in
+                0|1|4|5) ok "socket 权限 ${MODE}（other 位受限）" ;;
+                *) bad "socket 权限 ${MODE} 对其它用户开放（应为 0660）" ;;
+            esac ;;
+        *) [ "${MODE}" = "unknown" ] && info "无法获取权限位，请手工检查 ls -l ${SOCK}" || ok "socket 权限 ${MODE}" ;;
+    esac
+else
+    bad "socket 未创建"
+fi
+
+info "8) FPK 构建不得含 Docker 令牌旁路"
 if command -v strings >/dev/null 2>&1; then
     if strings "${BIN}" 2>/dev/null | grep -q 'SCMAX_ADMIN_TOKEN'; then
         bad "二进制中出现 SCMAX_ADMIN_TOKEN（FPK 构建应使用 -tags fpk）"

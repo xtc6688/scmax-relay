@@ -4,7 +4,7 @@
   "url": "",
   "token": "",
   "tags": ["飞牛", "预警"],
-  "port": 8787,
+  "port": 18787,
   "title_prefix": "",
   "test_title": "飞牛通知测试"
 }

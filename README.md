@@ -22,7 +22,7 @@
 
 ### 2. 填入 Server酱 Key
 
-装好后从**飞牛桌面**点击「Server酱中转」图标进入（不要用 `IP:8787` 直连），
+装好后从**飞牛桌面**点击「Server酱中转」图标进入（不要用 `IP:18787` 直连），
 填写 **Server酱 Max SendKey**，点「保存配置」。
 没有 Key 时输入框下方会提示「请前往 <https://max.ft07.com/keys> 获取」。
 也可以直接编辑 `/var/apps/ScmaxRelay/var/config.json`（权限 600）。
@@ -38,7 +38,7 @@
 | --- | --- |
 | 机器人名称 | 随便填，例如 `Server酱` |
 | 机器人类型 | 有「其他机器人」就选它；**没有就选「飞书机器人」**（钉钉、企业微信也可以） |
-| 地址 | `http://<NAS内网IP>:8787/push/<本次安装生成的令牌>` |
+| 地址 | `http://<NAS内网IP>:18787/push/<本次安装生成的令牌>` |
 | 密钥 | **留空**（那是钉钉/飞书/企微加签用的） |
 
 地址里的令牌直接复制配置页顶部显示的那一行（不要手打）。保存后点「发送测试」，微信收到消息即成功。然后在**告警类型**里勾选要推送的项，
@@ -57,7 +57,7 @@
 | `url` | 空 | 上游接口，留空则用 `https://<uid>.max.ft07.com/v1/send`；也可填其它 Server酱兼容接口，需 `http(s)://` 开头。配置页只需填到域名，`/v1/send` 自动拼接 |
 | `token` | 空 | URL 路径口令，`/push/<token>`；由安装时 `init` 随机生成，改后要同步改飞牛里的地址 |
 | `tags` | `["飞牛","预警"]` | 消息标签 |
-| `port` | `8787` | 监听端口；改完需在应用中心重启 |
+| `port` | `18787` | 监听端口；改完需在应用中心重启（默认避开 Readarr 的 8787） |
 | `title_prefix` | 空 | 标题前缀，加在所有转发通知与测试消息前 |
 | `test_title` | `飞牛通知测试` | 点「发送测试」时的标题 |
 `token` 由安装时的 `init` 生成，**没有任何默认值**。
@@ -98,7 +98,7 @@ cd docker
 docker compose up -d --build
 ```
 
-映射 `8787:8787`，配置见 `docker/docker-compose.yml`。
+映射 `18787:18787`，配置见 `docker/docker-compose.yml`。
 
 ---
 
@@ -129,7 +129,7 @@ docker compose up -d --build
 
 **飞牛「测试发送」报失败**：确认地址是 `http://`（不是 `https://`）、用的是 `/push/<口令>` 而不是把口令填进「密钥」字段；机器人类型选飞书时密钥必须留空。
 
-**从桌面打开提示「无法访问管理功能」**：说明请求没走飞牛统一网关（很可能是直接用了 `IP:8787`）。
+**从桌面打开提示「无法访问管理功能」**：说明请求没走飞牛统一网关（很可能是直接用了 `IP:18787`）。
 回到飞牛桌面点图标进入即可；同时确认 `info.log` 里有 `ui socket` 一行。
 
 **端口被占用**：在配置页把端口改成别的（如 8788），到应用中心重启应用，再同步修改飞牛里的 Webhook 地址。
@@ -143,17 +143,23 @@ docker compose up -d --build
 1. **管理功能只认飞牛统一网关身份。**
    飞牛网关校验登录态后，会把 `X-Trim-Userid` / `X-Trim-Isadmin` / `X-Trim-Username`
    转发到应用的 Unix Socket；本应用只在**该 Socket** 上信任这三个 Header，并额外要求 `X-Trim-Isadmin: true`。
-   `IP:8787` 直连不携带网关身份，管理接口一律 `403`——局域网里伪造 `X-Trim-Isadmin: true`
+   `IP:18787` 直连不携带网关身份，管理接口一律 `403`——局域网里伪造 `X-Trim-Isadmin: true`
    也拿不到权限，因为 TCP 监听器根本不解析这些 Header。
-   `/api/config`、`/api/test`、`/api/token` 全部要求管理员身份，`POST` 还要求
-   `Content-Type: application/json` 并校验 `Origin` 同源，阻断表单型 CSRF。
-   不设口令、不做会话 Cookie，也就不存在"忘记口令登不进去"的问题。
+    `/api/config`、`/api/test`、`/api/token` 全部要求管理员身份，`POST` 还要求
+    `Content-Type: application/json` 并校验 `Origin` 同源，阻断表单型 CSRF。
+    不设口令、不做会话 Cookie，也就不存在"忘记口令登不进去"的问题。
+    另外，网关 Socket 的权限是 `0660`（不是 `0666`），并在 `Accept` 阶段用 **`SO_PEERCRED`**
+    校验对端 uid：只放行 root（fnOS 网关/系统服务）、本应用运行用户，
+    以及 `SCMAX_PEER_UIDS` 里显式列出的 uid。其它本机用户/进程即使能打开 socket 也会被拒绝，
+    所以"本机其他用户伪造 `X-Trim-Isadmin`"这条路同样不存在。
 
 2. **推送凭证按安装独立生成并强制校验。**
    `/push/<token>` 的令牌在每次安装时由 `init` 随机生成（32 hex），
    仓库里**没有默认值**，也不会回落到固定口令。
    校验用 `crypto/subtle.ConstantTimeCompare` 做常显比较；令牌未配置或路径缺失时直接 `403`，绝不放行。
    页面上的「重新生成令牌」会让旧地址**立即失效**，需要同步更新飞牛里的机器人地址。
+    令牌**不写入任何日志**：安装/升级回调里的 `init` 只输出「已生成（请在管理页查看）」，
+    手动查看需显式带 `--show-token`。
 
 ### 为什么用网关身份而不是自己搞口令
 
@@ -180,8 +186,8 @@ scripts/verify-security.sh /var/apps/ScmaxRelay/var/relay-linux-amd64
 # 结尾应输出：结果：N 通过，0 失败
 ```
 
-覆盖：令牌按安装独立生成、TCP 直连与伪造 `X-Trim-*` 均 403、网关管理员身份 200、
-非管理员/无身份 403、错误与空令牌 403、二进制中不含 `SCMAX_ADMIN_TOKEN`。
+覆盖：令牌按安装独立生成且不写入日志、TCP 直连与伪造 `X-Trim-*` 均 403、网关管理员身份 200、
+非管理员/无身份 403、错误与空令牌 403、二进制中不含 `SCMAX_ADMIN_TOKEN`、Socket 权限为 0660。
 
 审阅对照说明见 [docs/审阅说明.md](docs/审阅说明.md)。
 
@@ -189,7 +195,7 @@ scripts/verify-security.sh /var/apps/ScmaxRelay/var/relay-linux-amd64
 
 - 不要公开分享 `config.json` 或任何含真实凭据的构建产物。
 - Key 泄露后到 Server酱控制台重新生成，然后在配置页改 Key。
-- 8787 是内网端口，不要映射到公网；URL 令牌即推送凭证。
+- 18787 是内网端口，不要映射到公网；URL 令牌即推送凭证。
 - 构建产物（`dist/`、`cmd/bin/`）不入库；`docker/data/` 不入库。
 - 页面按 HTTP 明文提供（局域网场景），如需跨网访问请自行前置 HTTPS 反代。
 

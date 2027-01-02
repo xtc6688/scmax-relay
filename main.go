@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-const appVersion = "1.5.2"
+const appVersion = "1.5.3"
 
 // 默认配置；安装后可用 ${TRIM_PKGVAR}/config.json 覆盖。
 // 开源仓库不内置任何真实 Key：默认留空，请在安装后通过管理页或 config.json 填写。
@@ -41,6 +41,8 @@ const (
 const (
 	tokenMinLen = 16
 	tokenMaxLen = 64
+	// defaultPort 避开 Readarr 等应用的默认端口 8787
+	defaultPort = 18787
 )
 
 type Config struct {
@@ -86,6 +88,26 @@ func gatewayFrom(req *http.Request) *gatewayUser {
 	return gu
 }
 
+// peerCheckedListener 在 Accept 阶段校验对端身份。
+// 未通过的连接会被直接关闭并继续等待下一个连接，不会交给 http.Server 处理。
+type peerCheckedListener struct {
+	net.Listener
+}
+
+func (l *peerCheckedListener) Accept() (net.Conn, error) {
+	for {
+		c, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		if peerAllowed(c) {
+			return c, nil
+		}
+		log.Printf("拒绝未经授权的 Unix Socket 连接（对端 uid 非 root 且非本应用用户）")
+		_ = c.Close()
+	}
+}
+
 // ---------------------------------------------------------------- 配置读写
 
 func loadConfig(path string) (*Config, error) {
@@ -94,7 +116,7 @@ func loadConfig(path string) (*Config, error) {
 		UID:         defaultUID,
 		Token:       defaultToken,
 		Tags:        []string{"飞牛", "预警"},
-		Port:        8787,
+		Port:        defaultPort,
 		TitlePrefix: "",
 		TestTitle:   "飞牛通知测试",
 	}
@@ -123,7 +145,7 @@ func loadConfig(path string) (*Config, error) {
 		cfg.URL = "https://" + cfg.UID + ".max.ft07.com/v1/send"
 	}
 	if cfg.Port == 0 {
-		cfg.Port = 8787
+		cfg.Port = defaultPort
 	}
 	return cfg, nil
 }
@@ -160,7 +182,10 @@ func ensureToken(path string, cfg *Config) (string, bool, error) {
 }
 
 // runInit 在安装/首次启动时生成独立的推送令牌。
-func runInit(path string) error {
+// showToken 为 true 时把令牌本身打印出来（仅限管理员在终端手动执行时使用）；
+// 安装回调与升级回调会把它重定向进日志，因此必须传 false，
+// 输出里只出现「已生成」，不出现令牌内容。
+func runInit(path string, showToken bool) error {
 	if err := os.MkdirAll(dirOf(path), 0700); err != nil {
 		return err
 	}
@@ -177,9 +202,13 @@ func runInit(path string) error {
 		return err
 	}
 	fmt.Printf("配置文件: %s\n", path)
-	fmt.Printf("推送令牌: %s\n", reloaded.Token)
-	fmt.Printf("Webhook:  http://<NAS内网IP>:%d/push/%s\n", reloaded.Port, reloaded.Token)
-	if generated != "" {
+	if showToken {
+		fmt.Printf("推送令牌: %s\n", reloaded.Token)
+		fmt.Printf("Webhook:  http://<NAS内网IP>:%d/push/%s\n", reloaded.Port, reloaded.Token)
+	} else {
+		fmt.Println("推送令牌: 已生成（不写入日志，请在管理页查看）")
+	}
+	if generated != "" && showToken {
 		fmt.Println("（该令牌为本次安装随机生成，请同步到飞牛的通知 Webhook 地址）")
 	}
 	return nil
@@ -819,7 +848,15 @@ func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "init":
-			if err := runInit(cfgPath); err != nil {
+			// 只有管理员在终端手动执行、且显式加 --show-token 时才打印令牌本身。
+			// 安装/升级回调里的 `init` 一律不显示，避免令牌进入系统日志。
+			showToken := false
+			for _, a := range os.Args[2:] {
+				if a == "--show-token" {
+					showToken = true
+				}
+			}
+			if err := runInit(cfgPath, showToken); err != nil {
 				log.Fatalf("init: %v", err)
 			}
 			return
@@ -833,7 +870,9 @@ func main() {
 	if generated, changed, err := ensureToken(cfgPath, cfg); err != nil {
 		log.Printf("生成推送令牌失败: %v", err)
 	} else if changed {
-		log.Printf("已生成本次安装的推送令牌: %s", generated)
+		// 只记录「已生成」，不输出令牌内容（令牌可在管理页查看）
+		_ = generated
+		log.Printf("已生成本次安装的推送令牌（可在管理页查看，不写入日志）")
 	}
 	if cfg.Key == "" {
 		log.Printf("警告：Server酱 Key 为空，请在管理页或 %s 中填写", cfgPath)
@@ -857,15 +896,19 @@ func main() {
 		if ln, err := net.Listen("unix", sock); err != nil {
 			log.Printf("ui socket %s: %v", sock, err)
 		} else {
-			_ = os.Chmod(sock, 0666)
-			// 只有网关 Socket 上的请求才信任 X-Trim-* 身份头
+			// 权限收紧到 0660：只有属主（应用用户）与属组可访问，root（网关）不受限。
+			// 即使目录可进入，其它本机用户也无法连接这个 socket。
+			_ = os.Chmod(sock, 0660)
+			// 双重防线：在 Accept 阶段用 SO_PEERCRED 校验对端 uid，
+			// 只放行 root（fnOS 统一网关/系统服务）、本应用自身，以及 SCMAX_PEER_UIDS 白名单。
 			uiSrv := &http.Server{Handler: withGatewayIdentity(handler), ReadHeaderTimeout: 10 * time.Second}
+			checked := &peerCheckedListener{Listener: ln}
 			go func() {
-				if err := uiSrv.Serve(ln); err != nil {
+				if err := uiSrv.Serve(checked); err != nil {
 					log.Printf("ui socket server: %v", err)
 				}
 			}()
-			log.Printf("ui socket %s", sock)
+			log.Printf("ui socket %s (mode 0660, peer-checked)", sock)
 		}
 	}
 
@@ -945,7 +988,7 @@ label{color:#cbd5e1}input{background:#0f172a;border-color:#334155;color:#e5e7eb}
   <div class="card">
     <h1>无法访问管理功能</h1>
     <p id="deniedMsg">管理功能只允许在飞牛桌面内以管理员身份打开。</p>
-    <p style="margin-top:14px">请回到飞牛桌面，点击「Server酱中转」图标重新进入；<br>不要用 <code>IP:8787</code> 直接访问。</p>
+    <p style="margin-top:14px">请回到飞牛桌面，点击「Server酱中转」图标重新进入；<br>不要用 <code>IP:&lt;端口&gt;</code> 直接访问。</p>
     <p style="margin-top:12px;font-size:12px;color:#94a3b8">推送功能不受影响，飞牛仍然可以向 /push/&lt;令牌&gt; 正常发送通知。</p>
   </div>
 </div>
