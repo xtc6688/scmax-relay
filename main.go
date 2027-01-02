@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-const appVersion = "1.5.4"
+const appVersion = "1.5.5"
 
 // 默认配置；安装后可用 ${TRIM_PKGVAR}/config.json 覆盖。
 // 开源仓库不内置任何真实 Key：默认留空，请在安装后通过管理页或 config.json 填写。
@@ -451,6 +451,41 @@ func upstreamBase(u string) string {
 	return u
 }
 
+// localIPv4s 返回本机私有 IPv4，按 192.168 > 10 > 172.16-31 排序，
+// 排除回环、链路本地以及 Docker 常见的 172.17-172.29 网段。
+func localIPv4s() []string {
+	var lan192, lan10, lan172 []string
+	seen := map[string]bool{}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	for _, a := range addrs {
+		ipnet, ok := a.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ip := ipnet.IP.To4()
+		if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+			continue
+		}
+		s := ip.String()
+		if seen[s] {
+			continue
+		}
+		seen[s] = true
+		switch {
+		case ip[0] == 192 && ip[1] == 168:
+			lan192 = append(lan192, s)
+		case ip[0] == 10:
+			lan10 = append(lan10, s)
+		case ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31 && !(ip[1] >= 17 && ip[1] <= 29):
+			lan172 = append(lan172, s)
+		}
+	}
+	return append(append(lan192, lan10...), lan172...)
+}
+
 func maskKey(k string) string {
 	r := []rune(k)
 	if len(r) <= 12 {
@@ -692,6 +727,10 @@ func (r *relay) handleConfig(w http.ResponseWriter, req *http.Request) {
 			"title_prefix": view.TitlePrefix, "test_title": view.TestTitle,
 			"upstream": view.URL, "upstream_base": upstreamBase(view.URL),
 			"tcp_ok": r.tcpOK.Load(),
+		}
+		if ips := localIPv4s(); len(ips) > 0 {
+			out["lan_ip"] = ips[0]
+			out["lan_ips"] = ips
 		}
 		if gu, ok := mustGateway(req); ok {
 			out["username"] = gu.Username
@@ -940,6 +979,7 @@ const indexHTML = `<!doctype html>
   --accent:#0071e3; --field:#f5f5f7; --field-border:rgba(0,0,0,.1);
   --addon:#ececf0; --chip:#f0f0f2;
   --green:#34c759; --green-bg:#e9f8ed; --danger:#ff3b30;
+  --warn-bg:#fff0b8; --warn-text:#8a5a00;
   --shadow:0 1px 2px rgba(0,0,0,.03), 0 12px 30px rgba(0,0,0,.05);
 }
 @media (prefers-color-scheme: dark){
@@ -948,6 +988,7 @@ const indexHTML = `<!doctype html>
     --accent:#0a84ff; --field:#2c2c2e; --field-border:rgba(255,255,255,.08);
     --addon:#3a3a3c; --chip:#2c2c2e;
     --green:#30d158; --green-bg:#12351c; --danger:#ff453a;
+    --warn-bg:rgba(255,214,10,.2); --warn-text:#ffd60a;
     --shadow:none;
   }
 }
@@ -1030,6 +1071,7 @@ h1{margin:0;font-size:34px;line-height:1.15;font-weight:600;letter-spacing:-.02e
 .btn-primary{background:var(--accent);color:#fff}
 .btn-secondary{background:rgba(120,120,128,.18);color:var(--text)}
 .btn-text{background:transparent;color:var(--danger);padding:0 12px}
+.btn-warn{background:var(--warn-bg);color:var(--warn-text)}
 .btn-sm{height:36px;border-radius:18px;padding:0 18px;font-size:13.5px}
 
 #result{margin:2px 0 0;font-size:13px;line-height:1.5;color:var(--sec);min-height:0}
@@ -1043,13 +1085,6 @@ h1{margin:0;font-size:34px;line-height:1.15;font-weight:600;letter-spacing:-.02e
 .stat-value{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:12.5px;color:var(--text);text-align:right;overflow-wrap:anywhere}
 .card .stat:first-of-type{padding-top:2px}
 
-.notif{display:flex;gap:12px;align-items:flex-start;background:var(--field);border-radius:16px;padding:14px}
-.notif-icon{
-  flex:0 0 34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;
-  background:linear-gradient(145deg,#2f7df6,#0a57c4);color:#fff;font-size:15px;font-weight:600;
-}
-.notif-title{font-size:13.5px;font-weight:600;line-height:1.35}
-.notif-body{margin:6px 0 0;font-size:12.5px;line-height:1.6;color:var(--sec)}
 .foot{margin:2px 0 0;font-size:11.5px;line-height:1.7;color:var(--ter);font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;word-break:break-all}
 
 /* denied */
@@ -1096,6 +1131,7 @@ h1{margin:0;font-size:34px;line-height:1.15;font-weight:600;letter-spacing:-.02e
           <code id="webhook">-</code>
           <button class="btn btn-primary btn-sm" id="copy" type="button">拷贝</button>
         </div>
+        <p class="hint" id="lanHint" style="margin-top:10px"></p>
         <p class="note">机器人类型选<b>其他机器人</b>；没有就选<b>飞书机器人</b>。密钥留空。</p>
       </section>
 
@@ -1155,7 +1191,7 @@ h1{margin:0;font-size:34px;line-height:1.15;font-weight:600;letter-spacing:-.02e
       <div class="actions">
         <button class="btn btn-primary" id="save" type="button">保存配置</button>
         <button class="btn btn-secondary" id="test" type="button">发送测试</button>
-        <button class="btn btn-text" id="rotate" type="button">重新生成令牌</button>
+        <button class="btn btn-warn" id="rotate" type="button">重新生成令牌</button>
       </div>
       <p id="result" role="status" aria-live="polite"></p>
 
@@ -1168,17 +1204,6 @@ h1{margin:0;font-size:34px;line-height:1.15;font-weight:600;letter-spacing:-.02e
         <div class="stat"><span class="stat-label">上游</span><span class="stat-value" id="upstreamStat">-</span></div>
         <div class="stat"><span class="stat-label">服务</span><span class="stat-value" id="svcStat">-</span></div>
         <div class="stat"><span class="stat-label">版本</span><span class="stat-value" id="verStat">-</span></div>
-      </section>
-
-      <section class="card">
-        <div class="card-head"><span class="card-title">消息预览</span></div>
-        <div class="notif">
-          <div class="notif-icon">S</div>
-          <div>
-            <div class="notif-title" id="previewTitle">磁盘温度过高</div>
-            <p class="notif-body">设备名称：fnOS<br>触发告警：磁盘 #1 温度超过 50 ℃<br>时间：现在</p>
-          </div>
-        </div>
       </section>
 
       <p class="foot">/var/apps/ScmaxRelay/var/config.json<br>/var/apps/ScmaxRelay/var/info.log</p>
@@ -1213,9 +1238,12 @@ h1{margin:0;font-size:34px;line-height:1.15;font-weight:600;letter-spacing:-.02e
     if (msg) { el('deniedMsg').textContent = msg; }
   }
 
-  function previewTitle(){
-    var p = (el('prefix').value || '').trim();
-    el('previewTitle').textContent = p ? (p + ' 磁盘温度过高') : '磁盘温度过高';
+  // 推送地址自动使用内网 IP：当前用 IP 访问就用它，否则用后端探测到的本机私有地址
+  function webhookURL(c){
+    var host = window.location.hostname || '';
+    var isV4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+    var ip = isV4 ? host : ((c.lan_ip) || '127.0.0.1');
+    return 'http://' + ip + ':' + c.port + '/push/' + c.token;
   }
 
   function refresh(){
@@ -1238,15 +1266,20 @@ h1{margin:0;font-size:34px;line-height:1.15;font-weight:600;letter-spacing:-.02e
       el('port').value = c.port;
       el('prefix').value = c.title_prefix || '';
       el('testtitle').value = c.test_title || '';
-      el('webhook').textContent = 'http://<NAS内网IP>:' + c.port + '/push/' + c.token;
+      el('webhook').textContent = webhookURL(c);
+      var lan = el('lanHint');
+      if (lan) {
+        var isV4Host = /^\d{1,3}(\.\d{1,3}){3}$/.test(window.location.hostname || '');
+        if (isV4Host) { lan.textContent = ''; }
+        else if (c.lan_ips && c.lan_ips.length > 1) { lan.textContent = '本机有多个内网地址，当前使用 ' + c.lan_ip; }
+        else if (c.lan_ip) { lan.textContent = '已自动使用本机内网地址 ' + c.lan_ip; }
+        else { lan.textContent = ''; }
+      }
       var st = el('state'), stx = el('stateText');
       if (c.tcp_ok) { st.className = 'pill'; stx.textContent = '运行中'; }
       else { st.className = 'pill bad'; stx.textContent = '端口未监听'; }
-      previewTitle();
     }).catch(function(e){ deny('读取配置失败：' + e); });
   }
-
-  el('prefix').addEventListener('input', previewTitle);
 
   el('copy').addEventListener('click', function(){
     var text = el('webhook').textContent;
