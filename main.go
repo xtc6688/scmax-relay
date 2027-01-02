@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-const appVersion = "1.5.3"
+const appVersion = "1.5.4"
 
 // 默认配置；安装后可用 ${TRIM_PKGVAR}/config.json 覆盖。
 // 开源仓库不内置任何真实 Key：默认留空，请在安装后通过管理页或 config.json 填写。
@@ -935,201 +935,384 @@ const indexHTML = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Server酱中转</title>
 <style>
+:root{
+  --page:#f5f5f7; --card:#ffffff; --sep:rgba(0,0,0,.07); --text:#1d1d1f; --sec:#6e6e73; --ter:#86868b;
+  --accent:#0071e3; --field:#f5f5f7; --field-border:rgba(0,0,0,.1);
+  --addon:#ececf0; --chip:#f0f0f2;
+  --green:#34c759; --green-bg:#e9f8ed; --danger:#ff3b30;
+  --shadow:0 1px 2px rgba(0,0,0,.03), 0 12px 30px rgba(0,0,0,.05);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --page:#000000; --card:#1c1c1e; --sep:rgba(255,255,255,.09); --text:#f5f5f7; --sec:#a1a1a6; --ter:#8e8e93;
+    --accent:#0a84ff; --field:#2c2c2e; --field-border:rgba(255,255,255,.08);
+    --addon:#3a3a3c; --chip:#2c2c2e;
+    --green:#30d158; --green-bg:#12351c; --danger:#ff453a;
+    --shadow:none;
+  }
+}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
-body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#eef2f7;color:#1f2937;padding:24px 16px}
-#app{width:min(760px,100%);margin:0 auto}
-.card{width:100%;background:#fff;border-radius:16px;box-shadow:0 10px 30px rgba(15,40,80,.12);overflow:hidden}
-header{padding:20px 24px;background:linear-gradient(135deg,#2f7df6,#1352c4);color:#fff}
-header h1{margin:0;font-size:20px}
-header p{margin:6px 0 0;font-size:13px;opacity:.85}
-header .right{float:right;font-size:12px;opacity:.9}
-main{padding:20px 24px 24px}
-.row{display:flex;gap:12px;flex-wrap:wrap}
-.field{flex:1 1 220px;display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
-label{font-size:13px;font-weight:600;color:#374151}
-input{width:100%;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;background:#fff;color:#111827}
-input:focus{outline:2px solid #93c5fd;border-color:#3b82f6}
-.hint{font-size:12px;color:#6b7280}
-.btn{appearance:none;border:0;border-radius:8px;padding:9px 16px;font-size:14px;font-weight:600;cursor:pointer;background:#2563eb;color:#fff}
-.btn.secondary{background:#e5e7eb;color:#1f2937}
-.btn.danger{background:#dc2626}
-.btn:disabled{opacity:.6;cursor:default}
-.box{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-bottom:16px}
-.box h2{margin:0 0 8px;font-size:14px}
-code.url{display:block;word-break:break-all;font-size:13px;background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:8px;margin:8px 0}
-#result{margin-top:14px;font-size:13px;white-space:pre-wrap;word-break:break-word}
-.status{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#6b7280;margin-bottom:14px;align-items:center}
-.pill{display:inline-block;padding:2px 9px;border-radius:999px;background:#dcfce7;color:#166534;font-weight:600}
-.pill.bad{background:#fee2e2;color:#b91c1c}
-.field .input-group{display:flex}
-.field .input-group input{border-radius:8px 0 0 8px}
-.field .addon{padding:9px 11px;border:1px solid #cbd5e1;border-left:0;border-radius:0 8px 8px 0;background:#f1f5f9;color:#475569;font-size:13px;white-space:nowrap;flex:none}
-.field .hint a{color:#2563eb}
-.notice{background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:10px;padding:12px 14px;font-size:13px;margin-bottom:16px}
-.notice b{color:#7c2d12}
+body{
+  background:var(--page); color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased; padding:48px 28px 56px;
+}
 .hidden{display:none!important}
-#denied{width:min(460px,100%);margin:48px auto 0}
-#denied .card{padding:24px}
-#denied h1{font-size:18px;margin:0 0 8px}
-#denied p{margin:0 0 10px;font-size:13px;color:#6b7280;text-align:left}
-@media (prefers-color-scheme: dark){
-body{background:#0b1220;color:#e5e7eb}.card{background:#111827}header{background:linear-gradient(135deg,#1d4ed8,#1e3a8a)}
-label{color:#cbd5e1}input{background:#0f172a;border-color:#334155;color:#e5e7eb}
-.box{background:#0f172a;border-color:#1f2937}.hint,.status{color:#94a3b8}
-.btn.secondary{background:#1f2937;color:#e5e7eb}
-.field .addon{background:#1f2937;border-color:#334155;color:#94a3b8}
-.notice{background:#2a1a08;border-color:#7c4a12;color:#fdba74}}
+.shell{max-width:1120px;margin:0 auto}
+
+/* hero */
+.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:28px}
+.eyebrow{margin:0 0 8px;font-size:13px;font-weight:500;color:var(--ter)}
+h1{margin:0;font-size:34px;line-height:1.15;font-weight:600;letter-spacing:-.02em}
+.sub{margin:10px 0 0;font-size:15px;color:var(--sec)}
+.pill{
+  display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 14px;border-radius:16px;
+  background:var(--green-bg);color:var(--green);font-size:13px;font-weight:500;white-space:nowrap;
+}
+.pill .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.bad{background:rgba(255,59,48,.12);color:var(--danger)}
+
+/* grid */
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;align-items:start}
+.col{display:flex;flex-direction:column;gap:20px}
+@media (max-width:1040px){ .grid{grid-template-columns:minmax(0,1fr)} }
+
+/* card */
+.card{background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:22px 24px}
+.card-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:14px}
+.card-title{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.card-hint{font-size:12.5px;color:var(--ter)}
+
+/* url */
+.url-row{display:flex;align-items:center;gap:12px}
+.url-row code{
+  flex:1;min-width:0;display:block;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:12.5px;
+  background:var(--field);color:var(--text);padding:13px 14px;border-radius:11px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.note{margin:12px 0 0;font-size:12.5px;line-height:1.55;color:var(--sec)}
+.note b{font-weight:600;color:var(--text)}
+
+/* rows */
+.row{display:flex;gap:18px;align-items:flex-start;padding:13px 0;border-top:1px solid var(--sep)}
+.row:first-of-type{border-top:0;padding-top:2px}
+.row-label{flex:0 0 92px;font-size:14px;color:var(--sec);padding-top:11px}
+.row-value{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+
+.field{
+  width:100%;height:40px;background:var(--field);border-radius:11px;padding:0 14px;
+  font:inherit;font-size:14px;color:var(--text);border:1px solid transparent;outline:none;
+  transition:border-color .18s ease, box-shadow .18s ease;
+}
+.field::placeholder{color:var(--ter)}
+.field:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,113,227,.14)}
+.input-group{display:flex;align-items:stretch;background:var(--field);border-radius:11px;overflow:hidden;border:1px solid transparent}
+.input-group:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,113,227,.14)}
+.input-group .field{background:transparent;border:0;border-radius:0;box-shadow:none}
+.input-group .addon{
+  display:flex;align-items:center;padding:0 12px;background:var(--addon);color:var(--sec);font-size:12.5px;
+  font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;white-space:nowrap;
+}
+.hint{margin:0;font-size:12px;color:var(--ter);line-height:1.5}
+.hint a{color:var(--accent);text-decoration:none}
+.hint a:hover{text-decoration:underline}
+
+/* buttons */
+.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.btn{
+  appearance:none;border:0;cursor:pointer;font:inherit;font-size:15px;font-weight:500;
+  height:44px;border-radius:22px;padding:0 24px;transition:filter .22s ease,transform .15s ease;
+}
+.btn:hover{filter:brightness(1.05);transform:scale(1.02)}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.55;cursor:default;transform:none;filter:none}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-secondary{background:rgba(120,120,128,.18);color:var(--text)}
+.btn-text{background:transparent;color:var(--danger);padding:0 12px}
+.btn-sm{height:36px;border-radius:18px;padding:0 18px;font-size:13.5px}
+
+#result{margin:2px 0 0;font-size:13px;line-height:1.5;color:var(--sec);min-height:0}
+#result.ok{color:var(--green)}
+#result.err{color:var(--danger)}
+
+/* side */
+.stat{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:11px 0;border-top:1px solid var(--sep);font-size:13.5px}
+.stat:first-of-type{border-top:0;padding-top:0}
+.stat-label{color:var(--sec);flex:0 0 auto}
+.stat-value{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:12.5px;color:var(--text);text-align:right;overflow-wrap:anywhere}
+.card .stat:first-of-type{padding-top:2px}
+
+.notif{display:flex;gap:12px;align-items:flex-start;background:var(--field);border-radius:16px;padding:14px}
+.notif-icon{
+  flex:0 0 34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(145deg,#2f7df6,#0a57c4);color:#fff;font-size:15px;font-weight:600;
+}
+.notif-title{font-size:13.5px;font-weight:600;line-height:1.35}
+.notif-body{margin:6px 0 0;font-size:12.5px;line-height:1.6;color:var(--sec)}
+.foot{margin:2px 0 0;font-size:11.5px;line-height:1.7;color:var(--ter);font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;word-break:break-all}
+
+/* denied */
+.denied{max-width:460px;margin:56px auto 0}
+.denied-card{padding:28px 26px}
+.denied-card h1{font-size:20px;letter-spacing:-.01em}
+.denied-card p{margin:12px 0 0;font-size:14px;line-height:1.65;color:var(--sec)}
+.denied-card p.tiny{font-size:12.5px;color:var(--ter)}
+.denied-card code{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:12.5px;background:var(--field);padding:2px 6px;border-radius:6px}
 </style>
 </head>
 <body>
 
-<div id="denied" class="hidden">
-  <div class="card">
+<div id="denied" class="denied hidden">
+  <div class="card denied-card">
     <h1>无法访问管理功能</h1>
     <p id="deniedMsg">管理功能只允许在飞牛桌面内以管理员身份打开。</p>
-    <p style="margin-top:14px">请回到飞牛桌面，点击「Server酱中转」图标重新进入；<br>不要用 <code>IP:&lt;端口&gt;</code> 直接访问。</p>
-    <p style="margin-top:12px;font-size:12px;color:#94a3b8">推送功能不受影响，飞牛仍然可以向 /push/&lt;令牌&gt; 正常发送通知。</p>
+    <p>请回到飞牛桌面，点击「Server酱中转」图标重新进入；不要用 <code>IP:&lt;端口&gt;</code> 直接访问。</p>
+    <p class="tiny">推送功能不受影响，飞牛仍然可以向 /push/&lt;令牌&gt; 正常发送通知。</p>
   </div>
 </div>
 
-<div id="app" class="hidden">
-<div class="card">
-<header><h1>Server酱中转</h1><p>飞牛系统通知 → Server酱 Max · <span id="ver">v1.5.2</span></p>
-<span class="right" id="who"></span></header>
-<main>
-<div class="status"><span>服务：<span class="pill" id="state">运行中</span></span><span>上游：<span id="upstreamText">-</span></span><span id="who2"></span></div>
-<div id="notice" class="notice hidden"></div>
-<div class="box">
-<h2>① 飞牛里填这个 Webhook 地址</h2>
-<code class="url" id="webhook">-</code>
-<div class="hint">系统设置 → 系统通知 → 通知设置 → 新增 Webhook 机器人。机器人类型选「飞书机器人」（或钉钉、企业微信也可以，本服务都能解析），地址填上面这行，<b>密钥留空</b>。</div>
-<div class="hint" style="margin-top:8px">该地址中的路径令牌由本安装独立生成，仅本机持有；点击下方「重新生成令牌」会让旧地址立即失效。</div>
-</div>
-<div class="box">
-<h2>② 配置</h2>
-<div class="row">
-<div class="field"><label for="key">Server酱 Max SendKey</label><input id="key" type="password" autocomplete="off" placeholder="scx-&lt;UID&gt;-&lt;Key&gt;"><div class="hint" id="keyhint"></div></div>
-</div>
-<div class="row">
-<div class="field"><label for="upstream">上游地址</label><div class="input-group"><input id="upstream" type="text" autocomplete="off" placeholder="https://&lt;你的UID&gt;.max.ft07.com"><span class="addon">/v1/send</span></div><div class="hint">只需填到域名即可，<code>/v1/send</code> 会自动拼接；留空则保持当前地址。</div></div>
-</div>
-<div class="row">
-<div class="field"><label for="prefix">标题前缀</label><input id="prefix" type="text" placeholder="例如【fnOS】"><div class="hint">会加在所有转发通知和测试消息的标题前，留空则不加。</div></div>
-<div class="field"><label for="testtitle">测试标题</label><input id="testtitle" type="text" placeholder="飞牛通知测试"><div class="hint">点「发送测试」时用的标题（不含前缀）。</div></div>
-</div>
-<div class="row">
-<div class="field"><label for="token">URL 路径口令</label><input id="token" type="text" autocomplete="off"><div class="hint">16-64 位字母/数字/-/ _ ；改完要同步改飞牛里的 Webhook 地址。</div></div>
-<div class="field"><label for="tags">标签（逗号分隔）</label><input id="tags" type="text"><div class="hint">例：飞牛, 预警</div></div>
-<div class="field"><label for="port">端口</label><input id="port" type="number" min="1" max="65535"><div class="hint">改端口后需重启应用。</div></div>
-</div>
-<div style="display:flex;gap:10px;flex-wrap:wrap">
-<button class="btn" id="save">保存配置</button>
-<button class="btn secondary" id="test">发送测试</button>
-<button class="btn danger" id="rotate">重新生成令牌</button>
-</div>
-<div id="result"></div>
-</div>
-<div class="hint">管理权限来自飞牛登录态，不再单独设口令 · 配置文件：/var/apps/ScmaxRelay/var/config.json · 日志：/var/apps/ScmaxRelay/var/info.log</div>
+<main id="app" class="shell hidden">
+
+  <header class="hero">
+    <div>
+      <p class="eyebrow">飞牛 fnOS · 系统通知</p>
+      <h1>Server酱中转</h1>
+      <p class="sub">把系统事件自动转发到微信 · <span id="ver">v1.5.4</span></p>
+    </div>
+    <span class="pill" id="state"><i class="dot"></i><span id="stateText">运行中</span></span>
+  </header>
+
+  <div class="grid">
+
+    <div class="col">
+
+      <section class="card">
+        <div class="card-head">
+          <span class="card-title">推送地址</span>
+          <span class="card-hint">填到飞牛的系统通知里</span>
+        </div>
+        <div class="url-row">
+          <code id="webhook">-</code>
+          <button class="btn btn-primary btn-sm" id="copy" type="button">拷贝</button>
+        </div>
+        <p class="note">机器人类型选<b>其他机器人</b>；没有就选<b>飞书机器人</b>。密钥留空。</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><span class="card-title">配置</span></div>
+
+        <div class="row">
+          <span class="row-label">SendKey</span>
+          <div class="row-value">
+            <input class="field" id="key" type="password" autocomplete="off" placeholder="scx-UID-Key">
+            <p class="hint" id="keyhint"></p>
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="row-label">上游地址</span>
+          <div class="row-value">
+            <div class="input-group">
+              <input class="field" id="upstream" type="text" autocomplete="off" placeholder="https://UID.max.ft07.com">
+              <span class="addon">/v1/send</span>
+            </div>
+            <p class="hint">只填到域名，/v1/send 会自动拼接</p>
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="row-label">标题前缀</span>
+          <div class="row-value">
+            <input class="field" id="prefix" type="text" placeholder="例如【fnOS】">
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="row-label">测试标题</span>
+          <div class="row-value">
+            <input class="field" id="testtitle" type="text" placeholder="飞牛通知测试">
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="row-label">标签</span>
+          <div class="row-value">
+            <input class="field" id="tags" type="text" placeholder="飞牛, 预警">
+            <p class="hint">用逗号分隔</p>
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="row-label">端口</span>
+          <div class="row-value">
+            <input class="field" id="port" type="number" min="1" max="65535">
+            <p class="hint">修改后需在应用中心重启</p>
+          </div>
+        </div>
+      </section>
+
+      <div class="actions">
+        <button class="btn btn-primary" id="save" type="button">保存配置</button>
+        <button class="btn btn-secondary" id="test" type="button">发送测试</button>
+        <button class="btn btn-text" id="rotate" type="button">重新生成令牌</button>
+      </div>
+      <p id="result" role="status" aria-live="polite"></p>
+
+    </div>
+
+    <aside class="col">
+
+      <section class="card">
+        <div class="card-head"><span class="card-title">状态</span></div>
+        <div class="stat"><span class="stat-label">上游</span><span class="stat-value" id="upstreamStat">-</span></div>
+        <div class="stat"><span class="stat-label">服务</span><span class="stat-value" id="svcStat">-</span></div>
+        <div class="stat"><span class="stat-label">版本</span><span class="stat-value" id="verStat">-</span></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><span class="card-title">消息预览</span></div>
+        <div class="notif">
+          <div class="notif-icon">S</div>
+          <div>
+            <div class="notif-title" id="previewTitle">磁盘温度过高</div>
+            <p class="notif-body">设备名称：fnOS<br>触发告警：磁盘 #1 温度超过 50 ℃<br>时间：现在</p>
+          </div>
+        </div>
+      </section>
+
+      <p class="foot">/var/apps/ScmaxRelay/var/config.json<br>/var/apps/ScmaxRelay/var/info.log</p>
+
+    </aside>
+  </div>
+
 </main>
-</div>
-</div>
 
 <script>
 (function(){
-var base = window.location.pathname.replace(/\/+$/, '');
-if (/\/index\.html$/.test(base)) { base = base.slice(0, -11); }
-var el = function(id){ return document.getElementById(id); };
-function jsonOpts(method, body){
-  var o = {method: method, credentials: 'same-origin', headers: {'Content-Type': 'application/json'}};
-  if (body) { o.body = JSON.stringify(body); }
-  return o;
-}
-function api(p, opts){ return fetch(base + p, opts); }
-function setResult(text, ok){
-  var r = el('result'); r.textContent = text; r.style.color = ok ? '#166534' : '#b91c1c';
-}
-function deny(msg){
-  el('app').classList.add('hidden');
-  el('denied').classList.remove('hidden');
-  if (msg) { el('deniedMsg').textContent = msg; }
-}
+  var base = window.location.pathname.replace(/\/+$/, '');
+  if (/\/index\.html$/.test(base)) { base = base.slice(0, -11); }
+  var el = function(id){ return document.getElementById(id); };
 
-function refresh(){
-  api('/api/config', {credentials:'same-origin'}).then(function(r){
-    if (r.status === 403) { return r.json().then(function(j){ deny(j.error); }); }
-    if (!r.ok) { setResult('读取配置失败：HTTP ' + r.status, false); return null; }
-    return r.json();
-  }).then(function(c){
-    if (!c) { return; }
-    el('app').classList.remove('hidden');
-    el('denied').classList.add('hidden');
-    el('ver').textContent = 'v' + c.version;
-    el('who').textContent = c.username ? ('飞牛管理员 · ' + c.username) : 'Docker 管理令牌';
-    el('who2').textContent = c.username ? ('当前身份：' + c.username) : '';
-    el('upstreamText').textContent = c.upstream;
-    el('upstream').value = c.upstream_base || '';
-    if (c.key_set) { el('keyhint').innerHTML = '已保存：' + c.key_hint + '（留空表示不修改）'; }
-    else { el('keyhint').innerHTML = '还没有 Key？请前往 <a href="https://max.ft07.com/keys" target="_blank" rel="noreferrer">https://max.ft07.com/keys</a> 获取'; }
-    el('token').value = c.token || '';
-    el('tags').value = (c.tags || []).join(', ');
-    el('port').value = c.port;
-    el('prefix').value = c.title_prefix || '';
-    el('testtitle').value = c.test_title || '';
-    el('webhook').textContent = 'http://<NAS内网IP>:' + c.port + '/push/' + c.token;
-    var st = el('state');
-    if (c.tcp_ok) { st.textContent = '运行中'; st.className = 'pill'; }
-    else { st.textContent = '端口未监听，请改端口'; st.className = 'pill bad'; }
-  }).catch(function(e){ deny('读取配置失败：' + e); });
-}
+  function jsonOpts(method, body){
+    var o = {method: method, credentials: 'same-origin', headers: {'Content-Type': 'application/json'}};
+    if (body) { o.body = JSON.stringify(body); }
+    return o;
+  }
+  function api(p, opts){ return fetch(base + p, opts); }
 
-el('save').addEventListener('click', function(){
-  var body = { key: el('key').value, token: el('token').value, tags: el('tags').value,
-    port: parseInt(el('port').value, 10) || 0, url: el('upstream').value,
-    title_prefix: el('prefix').value, test_title: el('testtitle').value };
-  el('save').disabled = true;
-  api('/api/config', jsonOpts('POST', body))
-   .then(function(r){ return r.json().then(function(j){ return {status:r.status, body:j}; }); })
-   .then(function(res){
-      el('save').disabled = false;
-      if (res.status === 403) { deny(res.body.error); return; }
-      if (!res.body.ok) { setResult('保存失败：' + (res.body.error || res.status), false); return; }
-      el('key').value = '';
-      if (res.body.restart_required) { setResult('已保存。端口已改为 ' + res.body.port + '，请到飞牛应用中心重启「Server酱中转」后生效。', true); }
-      else { setResult('已保存并立即生效。', true); }
-      refresh();
-   }).catch(function(e){ el('save').disabled = false; setResult('保存失败：' + e, false); });
-});
+  function setResult(text, kind){
+    var r = el('result');
+    r.textContent = text || '';
+    r.className = kind || '';
+  }
 
-el('test').addEventListener('click', function(){
-  el('test').disabled = true;
-  setResult('正在发送测试…', true);
-  api('/api/test', jsonOpts('POST', {}))
-   .then(function(r){ return r.json().then(function(j){ return {status:r.status, body:j}; }); })
-   .then(function(res){
-      el('test').disabled = false;
-      if (res.status === 403) { deny(res.body.error); return; }
-      var b = res.body;
-      if (b.ok) { setResult('测试消息已受理（HTTP ' + b.upstream_status + '）：' + (b.upstream || ''), true); }
-      else { setResult('发送失败（HTTP ' + b.upstream_status + '）：' + (b.upstream || b.error || ''), false); }
-   }).catch(function(e){ el('test').disabled = false; setResult('发送失败：' + e, false); });
-});
+  function deny(msg){
+    el('app').classList.add('hidden');
+    el('denied').classList.remove('hidden');
+    if (msg) { el('deniedMsg').textContent = msg; }
+  }
 
-el('rotate').addEventListener('click', function(){
-  if (!confirm('重新生成后旧的 Webhook 地址会立即失效，需要同步修改飞牛里的机器人地址。继续？')) { return; }
-  el('rotate').disabled = true;
-  api('/api/token', jsonOpts('POST', {}))
-   .then(function(r){ return r.json().then(function(j){ return {status:r.status, body:j}; }); })
-   .then(function(res){
-      el('rotate').disabled = false;
-      if (res.status === 403) { deny(res.body.error); return; }
-      if (!res.body.ok) { setResult('生成失败：' + (res.body.error || res.status), false); return; }
-      setResult('令牌已重新生成，旧地址已失效。请同步到飞牛。', true);
-      refresh();
-   }).catch(function(e){ el('rotate').disabled = false; setResult('生成失败：' + e, false); });
-});
+  function previewTitle(){
+    var p = (el('prefix').value || '').trim();
+    el('previewTitle').textContent = p ? (p + ' 磁盘温度过高') : '磁盘温度过高';
+  }
 
-refresh();
+  function refresh(){
+    api('/api/config', {credentials:'same-origin'}).then(function(r){
+      if (r.status === 403) { return r.json().then(function(j){ deny(j.error); }); }
+      if (!r.ok) { setResult('读取配置失败：HTTP ' + r.status, 'err'); return null; }
+      return r.json();
+    }).then(function(c){
+      if (!c) { return; }
+      el('app').classList.remove('hidden');
+      el('denied').classList.add('hidden');
+      el('ver').textContent = 'v' + c.version;
+      el('verStat').textContent = 'v' + c.version;
+      el('upstreamStat').textContent = c.upstream || '-';
+      el('svcStat').textContent = c.tcp_ok ? '运行中' : '端口未监听';
+      el('upstream').value = c.upstream_base || '';
+      if (c.key_set) { el('keyhint').innerHTML = '已保存 ' + c.key_hint + ' · 留空表示不修改'; }
+      else { el('keyhint').innerHTML = '还没有 Key？前往 <a href="https://max.ft07.com/keys" target="_blank" rel="noreferrer">max.ft07.com/keys</a> 获取'; }
+      el('tags').value = (c.tags || []).join(', ');
+      el('port').value = c.port;
+      el('prefix').value = c.title_prefix || '';
+      el('testtitle').value = c.test_title || '';
+      el('webhook').textContent = 'http://<NAS内网IP>:' + c.port + '/push/' + c.token;
+      var st = el('state'), stx = el('stateText');
+      if (c.tcp_ok) { st.className = 'pill'; stx.textContent = '运行中'; }
+      else { st.className = 'pill bad'; stx.textContent = '端口未监听'; }
+      previewTitle();
+    }).catch(function(e){ deny('读取配置失败：' + e); });
+  }
+
+  el('prefix').addEventListener('input', previewTitle);
+
+  el('copy').addEventListener('click', function(){
+    var text = el('webhook').textContent;
+    function done(){ el('copy').textContent = '已拷贝'; setTimeout(function(){ el('copy').textContent = '拷贝'; }, 1200); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function(){ legacyCopy(text, done); });
+    } else { legacyCopy(text, done); }
+  });
+  function legacyCopy(text, cb){
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    cb();
+  }
+
+  el('save').addEventListener('click', function(){
+    var body = { key: el('key').value, tags: el('tags').value,
+      port: parseInt(el('port').value, 10) || 0, url: el('upstream').value,
+      title_prefix: el('prefix').value, test_title: el('testtitle').value };
+    el('save').disabled = true;
+    setResult('保存中…', '');
+    api('/api/config', jsonOpts('POST', body))
+     .then(function(r){ return r.json().then(function(j){ return {status:r.status, body:j}; }); })
+     .then(function(res){
+        el('save').disabled = false;
+        if (res.status === 403) { deny(res.body.error); return; }
+        if (!res.body.ok) { setResult('保存失败：' + (res.body.error || res.status), 'err'); return; }
+        el('key').value = '';
+        if (res.body.restart_required) { setResult('已保存。端口已改为 ' + res.body.port + '，请在应用中心重启后生效。', 'ok'); }
+        else { setResult('已保存并立即生效。', 'ok'); }
+        refresh();
+     }).catch(function(e){ el('save').disabled = false; setResult('保存失败：' + e, 'err'); });
+  });
+
+  el('test').addEventListener('click', function(){
+    el('test').disabled = true;
+    setResult('正在发送测试…', '');
+    api('/api/test', jsonOpts('POST', {}))
+     .then(function(r){ return r.json().then(function(j){ return {status:r.status, body:j}; }); })
+     .then(function(res){
+        el('test').disabled = false;
+        if (res.status === 403) { deny(res.body.error); return; }
+        var b = res.body;
+        if (b.ok) { setResult('测试消息已受理（HTTP ' + b.upstream_status + '）。', 'ok'); }
+        else { setResult('发送失败（HTTP ' + b.upstream_status + '）：' + (b.upstream || b.error || ''), 'err'); }
+     }).catch(function(e){ el('test').disabled = false; setResult('发送失败：' + e, 'err'); });
+  });
+
+  el('rotate').addEventListener('click', function(){
+    if (!confirm('重新生成后旧的 Webhook 地址会立即失效，需要同步修改飞牛里的机器人地址。继续？')) { return; }
+    el('rotate').disabled = true;
+    api('/api/token', jsonOpts('POST', {}))
+     .then(function(r){ return r.json().then(function(j){ return {status:r.status, body:j}; }); })
+     .then(function(res){
+        el('rotate').disabled = false;
+        if (res.status === 403) { deny(res.body.error); return; }
+        if (!res.body.ok) { setResult('生成失败：' + (res.body.error || res.status), 'err'); return; }
+        setResult('令牌已重新生成，旧地址已失效，请同步到飞牛。', 'ok');
+        refresh();
+     }).catch(function(e){ el('rotate').disabled = false; setResult('生成失败：' + e, 'err'); });
+  });
+
+  refresh();
 })();
 </script>
 </body>
